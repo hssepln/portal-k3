@@ -1,0 +1,284 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>AI Assistant - PT PLN (Persero)</title>
+
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  >
+
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  >
+
+  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="assets/css/ai-assistant.css?v=4">
+</head>
+
+<body>
+
+<div class="layout-wrapper">
+
+  <div id="sidebarMount"></div>
+
+  <div class="main-area">
+
+    <header class="topbar">
+
+      <div class="d-flex align-items-center gap-2">
+        <button
+          type="button"
+          class="btn-mobile-menu"
+          onclick="toggleSidebar(true)"
+        >
+          ☰ Menu
+        </button>
+
+        <h1 class="h6 fw-bold mb-0">
+          AI Assistant K3LK
+        </h1>
+      </div>
+
+      <div
+        class="small text-muted fw-medium d-none d-sm-block"
+        id="topbarUnit"
+      >
+        -
+      </div>
+
+    </header>
+
+    <main class="content-container ai-page-content">
+
+      <section class="ai-panel">
+
+        <!-- HEADER -->
+
+        <div class="ai-page-head">
+
+          <div>
+            <div class="ai-eyebrow">
+              HYBRID AI · OPENAI + GEMINI
+            </div>
+
+            <h2>Asisten Digital K3LK</h2>
+
+            <p>
+              Bantu menyusun informasi K3LK untuk pekerjaan transmisi
+              dan gardu induk. Periksa kembali hasil AI sebelum digunakan
+              sebagai dokumen resmi.
+            </p>
+          </div>
+
+          <span id="statusBadge" class="ai-status">
+            Memeriksa koneksi…
+          </span>
+
+        </div>
+
+
+        <!-- PENGATURAN AI -->
+
+        <section class="ai-toolbar">
+
+          <div class="ai-field">
+
+            <label for="taskSelect">
+              Jenis pekerjaan
+            </label>
+
+            <select id="taskSelect" class="form-select">
+
+              <option value="umum">
+                Percakapan umum
+              </option>
+
+              <option value="laporan">
+                Laporan K3 harian
+              </option>
+
+              <option value="rekomendasi">
+                Rekomendasi perbaikan
+              </option>
+
+              <option value="kronologi">
+                Kronologi kejadian
+              </option>
+
+              <option value="regulasi">
+                Tanya jawab regulasi
+              </option>
+
+            </select>
+
+          </div>
+
+
+          <div class="ai-field">
+
+            <label for="providerSelect">
+              Provider AI
+            </label>
+
+            <select id="providerSelect" class="form-select">
+
+              <option value="auto">
+                Otomatis (Hybrid)
+              </option>
+
+              <option value="openai">
+                OpenAI
+              </option>
+
+              <option value="gemini">
+                Gemini
+              </option>
+
+            </select>
+
+          </div>
+
+
+          <div id="providerInfo" class="ai-provider-info">
+            Memeriksa konfigurasi provider…
+          </div>
+
+        </section>
+
+
+        <!-- RIWAYAT CHAT -->
+
+        <section class="ai-history-panel">
+
+          <div class="ai-history-head">
+
+            <div>
+              <span class="ai-section-label">
+                WORKSPACE
+              </span>
+
+              <b>Riwayat Percakapan</b>
+            </div>
+
+            <button
+              type="button"
+              id="newChatBtn"
+              class="btn btn-sm btn-outline-primary"
+            >
+              + Chat Baru
+            </button>
+
+          </div>
+
+          <div
+            id="chatHistoryList"
+            class="ai-history-list"
+          >
+            <small class="text-muted">
+              Memuat riwayat...
+            </small>
+          </div>
+
+        </section>
+
+
+        <!-- AREA CHAT -->
+
+        <section
+          id="chatBox"
+          class="ai-chat-box"
+          aria-live="polite"
+        >
+
+          <div class="ai-assistant-msg">
+            <b>AI K3LK</b>
+
+            <p>
+              Selamat datang. Silakan masukkan pertanyaan atau
+              instruksi pekerjaan K3LK.
+            </p>
+          </div>
+
+        </section>
+
+
+        <!-- COMPOSER -->
+
+        <form id="chatForm" class="ai-composer">
+
+          <div class="ai-image-upload">
+
+            <label for="imageInput" class="ai-upload-label">
+              <span>＋</span>
+              Lampirkan gambar untuk dianalisis
+            </label>
+
+            <input
+              type="file"
+              id="imageInput"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+            >
+
+            <small class="ai-upload-hint">
+              JPG, PNG, WebP · Maksimal 3 MB setelah kompresi.
+            </small>
+
+            <div id="imagePreview" class="ai-image-preview"></div>
+
+          </div>
+
+
+          <textarea
+            id="messageInput"
+            class="form-control"
+            rows="3"
+            maxlength="12000"
+            placeholder="Contoh: Buatkan laporan K3 harian kegiatan inspeksi APAR di GI Madiun…"
+          ></textarea>
+
+
+          <div class="ai-composer-foot">
+
+            <small id="charCount">
+              0 / 12000
+            </small>
+
+            <button
+              id="sendBtn"
+              class="btn-ai-send"
+              type="submit"
+            >
+              Kirim pertanyaan ↗
+            </button>
+
+          </div>
+
+        </form>
+
+
+        <div class="ai-disclaimer">
+          AI merupakan alat bantu. Verifikasi fakta, regulasi,
+          dan rekomendasi keselamatan sebelum diterapkan.
+        </div>
+
+      </section>
+
+    </main>
+
+  </div>
+
+</div>
+
+
+<script src="app.js?v=3"></script>
+<script src="assets/js/ai-assistant.js?v=4"></script>
+
+</body>
+</html>

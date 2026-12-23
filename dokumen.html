@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SOP / IK / Regulasi - PT PLN (Persero)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=2">
+  <style>
+    .dok-stat-card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .dok-stat-label { font-size: 0.78rem; color: #64748b; font-weight: 600; }
+    .dok-stat-val { font-size: 1.5rem; font-weight: 700; color: #0f172a; line-height: 1.2; }
+    .kat-pill {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #475569;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .kat-pill.active, .kat-pill:hover {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #fff;
+    }
+    .badge-sop { background: #dbeafe; color: #1d4ed8; }
+    .badge-ik { background: #dcfce7; color: #15803d; }
+    .badge-regulasi { background: #fef3c7; color: #b45309; }
+    .badge-lain { background: #f1f5f9; color: #475569; }
+  </style>
+</head>
+<body>
+  <div class="layout-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn-mobile-menu" onclick="toggleSidebar(true)">☰ Menu</button>
+          <h1 class="h6 fw-bold mb-0">SOP / IK / Regulasi</h1>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+          <div class="small text-muted fw-medium d-none d-sm-block" id="topbarUnit">-</div>
+          <div id="areaBtnTambahDok"></div>
+        </div>
+      </header>
+
+      <main class="content-container">
+        <!-- Ringkasan -->
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-md-3">
+            <div class="dok-stat-card">
+              <div class="dok-stat-label">Total Dokumen</div>
+              <div class="dok-stat-val" id="statTotalDok">0</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="dok-stat-card">
+              <div class="dok-stat-label">SOP</div>
+              <div class="dok-stat-val text-primary" id="statSOP">0</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="dok-stat-card">
+              <div class="dok-stat-label">IK</div>
+              <div class="dok-stat-val text-success" id="statIK">0</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="dok-stat-card">
+              <div class="dok-stat-label">Regulasi</div>
+              <div class="dok-stat-val text-warning" id="statRegulasi">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter & Pencarian -->
+        <div class="panel-card mb-3">
+          <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap gap-2" id="filterKatGroup">
+              <button type="button" class="kat-pill active" onclick="setFilterKategori('SEMUA', this)">Semua</button>
+              <button type="button" class="kat-pill" onclick="setFilterKategori('SOP', this)">SOP</button>
+              <button type="button" class="kat-pill" onclick="setFilterKategori('IK', this)">IK</button>
+              <button type="button" class="kat-pill" onclick="setFilterKategori('Regulasi', this)">Regulasi</button>
+              <button type="button" class="kat-pill" onclick="setFilterKategori('JSA / IBPPR', this)">JSA / IBPPR</button>
+              <button type="button" class="kat-pill" onclick="setFilterKategori('Lainnya', this)">Lainnya</button>
+            </div>
+            <div class="d-flex gap-2">
+              <input type="search" id="inputCariDok" class="form-control form-control-sm" autocomplete="off" placeholder="Cari judul / nomor..." style="min-width:210px;" oninput="renderTabelDokumen()">
+              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="muatDokumen(true)" title="Muat ulang">↻</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabel Dokumen -->
+        <div class="panel-card p-0 overflow-hidden">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th style="width:55px;" class="ps-3">No</th>
+                  <th>Judul Dokumen</th>
+                  <th style="width:120px;">Kategori</th>
+                  <th>Nomor Dokumen</th>
+                  <th style="width:110px;">Tahun/Versi</th>
+                  <th style="width:125px;" class="text-end pe-3">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyDokumen">
+                <tr><td colspan="6" class="text-center text-muted py-4">Memuat daftar dokumen...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Tambah / Edit Dokumen (Khusus ROOT) -->
+  <div class="modal fade" id="modalDokumen" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="formDokumen" onsubmit="simpanDokumen(event)">
+        <div class="modal-header">
+          <h6 class="modal-title fw-bold" id="modalDokTitle">Tambah Dokumen</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="dokRowNumber">
+
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Judul Dokumen <span class="text-danger">*</span></label>
+            <input type="text" id="dokJudul" class="form-control form-control-sm" required placeholder="Contoh: Permen ESDM No. 13 Tahun 2025">
+          </div>
+
+          <div class="row g-2 mb-2">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Kategori</label>
+              <select id="dokKategori" class="form-select form-select-sm">
+                <option value="SOP">SOP</option>
+                <option value="IK">IK</option>
+                <option value="Regulasi">Regulasi</option>
+                <option value="JSA / IBPPR">JSA / IBPPR</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Tahun / Versi</label>
+              <input type="text" id="dokVersi" class="form-control form-control-sm" placeholder="Contoh: 2026 / Rev.01">
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Nomor Dokumen</label>
+            <input type="text" id="dokNomor" class="form-control form-control-sm" placeholder="Contoh: SOP-K3-001">
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Keterangan Singkat</label>
+            <textarea id="dokKeterangan" class="form-control form-control-sm" rows="2" placeholder="Ringkasan atau catatan dokumen..."></textarea>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Upload File (PDF / Gambar / DOC)</label>
+            <input type="file" id="dokFileInput" class="form-control form-control-sm" accept=".pdf,.doc,.docx,image/*">
+            <div class="form-text">Maksimal disarankan kurang dari 10 MB, atau gunakan link Google Drive di bawah.</div>
+          </div>
+
+          <div class="mb-1">
+            <label class="form-label small fw-semibold">Atau Link Google Drive / URL</label>
+            <input type="url" id="dokFileUrl" class="form-control form-control-sm" placeholder="https://drive.google.com/...">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-sm btn-success" id="btnSimpanDok">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="app.js?v=2"></script>
+  <script>
+    let dataDokumen = [];
+    let filterKategori = 'SEMUA';
+    let modalDokInstance = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initPage('dokumen', () => {
+        modalDokInstance = new bootstrap.Modal(document.getElementById('modalDokumen'));
+        if (isRootUser_()) {
+          document.getElementById('areaBtnTambahDok').innerHTML =
+            `<button type="button" class="btn btn-sm btn-success" onclick="bukaModalTambah()">+ Tambah Dokumen</button>`;
+        }
+        muatDokumen(false);
+      });
+    });
+
+    async function muatDokumen(force = false) {
+      if (force) setLoading(true, 'Memuat Dokumen...', 'Mengambil data SOP / IK / Regulasi terbaru.');
+      try {
+        if (!force) {
+          const cached = getCache_('dokumen');
+          if (Array.isArray(cached) && cached.length > 0) {
+            dataDokumen = cached;
+            renderTabelDokumen();
+          }
+        }
+
+        const res = await callApi({ action: 'get_dokumen' });
+        if (res && res.status === 'unauthorized') return;
+
+        if (res && res.status === 'error') {
+          document.getElementById('tbodyDokumen').innerHTML =
+            `<tr><td colspan="6" class="text-center text-danger py-4">Server error: ${esc(res.message || 'Gagal membaca data dokumen.')}</td></tr>`;
+          return;
+        }
+
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        dataDokumen = rows;
+        setCache_('dokumen', rows);
+        renderTabelDokumen();
+      } catch (err) {
+        document.getElementById('tbodyDokumen').innerHTML =
+          `<tr><td colspan="6" class="text-center text-danger py-4">Gagal memuat dokumen: ${esc(err.message)}</td></tr>`;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function setFilterKategori(kat, btn) {
+      filterKategori = kat;
+      document.querySelectorAll('#filterKatGroup .kat-pill').forEach(el => el.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderTabelDokumen();
+    }
+
+    function resetFilterDokumen() {
+      filterKategori = 'SEMUA';
+      document.getElementById('inputCariDok').value = '';
+      const firstPill = document.querySelector('#filterKatGroup .kat-pill');
+      document.querySelectorAll('#filterKatGroup .kat-pill').forEach(el => el.classList.remove('active'));
+      if (firstPill) firstPill.classList.add('active');
+      renderTabelDokumen();
+    }
+
+    function getBadgeKategori_(kat) {
+      const k = String(kat || '').trim().toLowerCase();
+      if (k === 'sop') return 'badge-sop';
+      if (k === 'ik') return 'badge-ik';
+      if (k === 'regulasi') return 'badge-regulasi';
+      return 'badge-lain';
+    }
+
+    function renderTabelDokumen() {
+      const q = (document.getElementById('inputCariDok').value || '').trim().toLowerCase();
+      const normKat = (v) => String(v || '').trim().toLowerCase();
+
+      document.getElementById('statTotalDok').textContent = dataDokumen.length;
+      document.getElementById('statSOP').textContent = dataDokumen.filter(d => normKat(d.kategori) === 'sop').length;
+      document.getElementById('statIK').textContent = dataDokumen.filter(d => normKat(d.kategori) === 'ik').length;
+      document.getElementById('statRegulasi').textContent = dataDokumen.filter(d => normKat(d.kategori) === 'regulasi').length;
+
+      const filtered = dataDokumen.filter(d => {
+        const cocokKat = filterKategori === 'SEMUA' || normKat(d.kategori) === normKat(filterKategori);
+        const teks = [d.judul, d.nomorDokumen, d.keterangan, d.versi, d.kategori].join(' ').toLowerCase();
+        return cocokKat && (!q || teks.includes(q));
+      });
+
+      const tbody = document.getElementById('tbodyDokumen');
+      if (filtered.length === 0) {
+        if (dataDokumen.length > 0 && (filterKategori !== 'SEMUA' || q)) {
+          tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">Tidak ada dokumen yang cocok dengan filter. <button type="button" class="btn btn-sm btn-link p-0 align-baseline" onclick="resetFilterDokumen()">Reset filter</button></td></tr>`;
+        } else {
+          tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">Belum ada dokumen yang tersimpan di server.</td></tr>`;
+        }
+        return;
+      }
+
+      const root = isRootUser_();
+      tbody.innerHTML = filtered.map((d, idx) => `
+        <tr>
+          <td class="ps-3">${esc(d.no || idx + 1)}</td>
+          <td>
+            <div class="fw-semibold">${esc(d.judul || '-')}</div>
+            ${d.keterangan ? `<div class="small text-muted">${esc(d.keterangan)}</div>` : ''}
+          </td>
+          <td><span class="badge rounded-pill ${getBadgeKategori_(d.kategori)}">${esc(d.kategori || '-')}</span></td>
+          <td>${esc(d.nomorDokumen || '-')}</td>
+          <td>${esc(d.versi || '-')}</td>
+          <td class="text-end text-nowrap pe-3">
+            ${d.fileUrl ? `<a href="${esc(d.fileUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary py-1 px-2" title="Buka Dokumen">👁</a>` : `<span class="small text-muted me-1">-</span>`}
+            ${root ? `
+              <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="bukaModalEdit(${d.rowNumber})" title="Edit Dokumen">✏️</button>
+              <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2" onclick="hapusDokumen(${d.rowNumber}, '${escAttr(d.judul)}')" title="Hapus Dokumen">🗑</button>
+            ` : ''}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function bukaModalTambah() {
+      document.getElementById('formDokumen').reset();
+      document.getElementById('dokRowNumber').value = '';
+      document.getElementById('modalDokTitle').textContent = 'Tambah Dokumen';
+      modalDokInstance.show();
+    }
+
+    function bukaModalEdit(rowNumber) {
+      const d = dataDokumen.find(x => Number(x.rowNumber) === Number(rowNumber));
+      if (!d) return;
+      document.getElementById('formDokumen').reset();
+      document.getElementById('dokRowNumber').value = d.rowNumber;
+      document.getElementById('dokJudul').value = d.judul || '';
+      document.getElementById('dokKategori').value = d.kategori || 'SOP';
+      document.getElementById('dokNomor').value = d.nomorDokumen || '';
+      document.getElementById('dokVersi').value = d.versi || '';
+      document.getElementById('dokKeterangan').value = d.keterangan || '';
+      document.getElementById('dokFileUrl').value = d.fileUrl || '';
+      document.getElementById('modalDokTitle').textContent = 'Edit Dokumen';
+      modalDokInstance.show();
+    }
+
+    function bacaFileKeBase64_(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Gagal membaca file.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function simpanDokumen(e) {
+      e.preventDefault();
+      const rowNumber = document.getElementById('dokRowNumber').value;
+      const isEdit = Boolean(rowNumber);
+      const fileInput = document.getElementById('dokFileInput');
+      const file = fileInput.files && fileInput.files[0];
+
+      const payload = {
+        action: isEdit ? 'edit_dokumen' : 'simpan_dokumen',
+        rowNumber: isEdit ? Number(rowNumber) : undefined,
+        judul: document.getElementById('dokJudul').value.trim(),
+        kategori: document.getElementById('dokKategori').value,
+        nomorDokumen: document.getElementById('dokNomor').value.trim(),
+        versi: document.getElementById('dokVersi').value.trim(),
+        keterangan: document.getElementById('dokKeterangan').value.trim(),
+        fileUrl: document.getElementById('dokFileUrl').value.trim()
+      };
+
+      if (!payload.fileUrl && !file) {
+        alert('Upload file atau masukkan link dokumen terlebih dahulu.');
+        return;
+      }
+
+      setLoading(true, 'Menyimpan Dokumen...', file ? 'Mengunggah file ke Google Drive.' : 'Menyimpan ke Spreadsheet.');
+      try {
+        if (file) {
+          payload.fileBase64 = await bacaFileKeBase64_(file);
+          payload.fileName = file.name;
+        }
+        const res = await callApi(payload);
+        if (res.status === 'success') {
+          modalDokInstance.hide();
+          await muatDokumen(true);
+          alert(res.message || 'Dokumen tersimpan.');
+        } else {
+          alert(res.message || 'Gagal menyimpan dokumen.');
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function hapusDokumen(rowNumber, judul) {
+      const yakin = await tampilConfirmHapus('Hapus Dokumen?', `Yakin ingin menghapus <strong>${esc(judul)}</strong>?`);
+      if (!yakin) return;
+      setLoading(true, 'Menghapus Dokumen...');
+      try {
+        const res = await callApi({ action: 'hapus_dokumen', rowNumber });
+        if (res.status === 'success') {
+          await muatDokumen(true);
+        } else {
+          alert(res.message || 'Gagal menghapus dokumen.');
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+  </script>
+</body>
+</html>

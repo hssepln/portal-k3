@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manajemen Unit & Personil - PT PLN (Persero)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .mu-stat { background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:15px 17px;height:100%; }
+    .mu-stat-label { color:#64748b;font-size:.76rem;font-weight:700; }
+    .mu-stat-value { color:#0f172a;font-size:1.55rem;font-weight:800;line-height:1.2;margin-top:4px; }
+    .mu-card { background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;height:100%; }
+    .mu-card-title { font-size:1rem;font-weight:800;color:#0f172a;margin-bottom:4px; }
+    .mu-card-desc { color:#64748b;font-size:.78rem;margin-bottom:18px; }
+    .mu-section-icon { display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:11px;background:#ecfdf5;color:#0f766e;font-size:1.1rem;margin-right:9px; }
+    .mu-table-wrap { max-height:440px;overflow:auto; }
+    .mu-table-wrap thead th { position:sticky;top:0;background:#f8fafc;z-index:1;white-space:nowrap; }
+    .mu-pill { display:inline-block;padding:4px 9px;border-radius:999px;font-size:.68rem;font-weight:800;background:#ecfdf5;color:#047857; }
+    .mu-muted { color:#64748b;font-size:.75rem; }
+    .mu-hidden { display:none !important; }
+    .mu-help { color:#64748b;font-size:.72rem;margin-top:5px; }
+    @media(max-width:767px){.mu-card{padding:15px}.mu-table-wrap{max-height:360px}}
+  </style>
+</head>
+<body>
+  <div class="layout-wrapper">
+    <div id="sidebarMount"></div>
+    <div class="main-area">
+      <header class="topbar">
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn-mobile-menu" onclick="toggleSidebar(true)">☰ Menu</button>
+          <h1 class="h6 fw-bold mb-0">Manajemen Unit & Personil</h1>
+        </div>
+        <div class="small text-muted fw-medium d-none d-sm-block">Khusus ROOT</div>
+      </header>
+
+      <main class="content-container">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+          <div>
+            <h2 class="h5 fw-bold mb-1">Manajemen Organisasi</h2>
+            <p class="small text-muted mb-0">Kelola struktur UIT, UPT, ULTG, GI dan akun personil Portal K3LK.</p>
+          </div>
+          <button class="btn btn-outline-primary btn-sm" type="button" onclick="muLoad(true)">↻ Refresh Data</button>
+        </div>
+
+        <div id="muAlert" class="alert d-none" role="alert"></div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-lg-3"><div class="mu-stat"><div class="mu-stat-label">TOTAL UNIT</div><div class="mu-stat-value" id="muTotalUnit">0</div></div></div>
+          <div class="col-6 col-lg-3"><div class="mu-stat"><div class="mu-stat-label">TOTAL PERSONIL</div><div class="mu-stat-value" id="muTotalPersonil">0</div></div></div>
+          <div class="col-6 col-lg-3"><div class="mu-stat"><div class="mu-stat-label">TOTAL ULTG</div><div class="mu-stat-value" id="muTotalUltg">0</div></div></div>
+          <div class="col-6 col-lg-3"><div class="mu-stat"><div class="mu-stat-label">TOTAL GI</div><div class="mu-stat-value" id="muTotalGi">0</div></div></div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-xl-5">
+            <section class="mu-card">
+              <div class="d-flex align-items-center mb-1">
+                <span class="mu-section-icon">🏢</span>
+                <div><div class="mu-card-title">Tambah Unit</div><div class="mu-muted">Tambahkan unit beserta induk organisasinya.</div></div>
+              </div>
+              <form id="muFormUnit" class="mt-3">
+                <div class="mb-3">
+                  <label class="form-label fw-semibold small">Level Unit</label>
+                  <select class="form-select" id="muUnitLevel" required>
+                    <option value="UIT">UIT</option>
+                    <option value="UPT">UPT</option>
+                    <option value="ULTG">ULTG</option>
+                    <option value="GI">Gardu Induk (GI)</option>
+                  </select>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold small" id="muUnitNameLabel">Nama UIT</label>
+                  <input class="form-control" id="muUnitName" maxlength="120" placeholder="Contoh: UIT JBM" required>
+                  <div class="mu-help">Untuk UIT/UPT, awalan nama akan ditambahkan otomatis bila belum ditulis.</div>
+                </div>
+                <div class="mb-3 mu-hidden" id="muUnitUITWrap">
+                  <label class="form-label fw-semibold small">UIT Induk</label>
+                  <select class="form-select" id="muUnitUIT"><option value="">Pilih UIT</option></select>
+                </div>
+                <div class="mb-3 mu-hidden" id="muUnitUPTWrap">
+                  <label class="form-label fw-semibold small">UPT Induk</label>
+                  <select class="form-select" id="muUnitUPT"><option value="">Pilih UPT</option></select>
+                </div>
+                <div class="mb-3 mu-hidden" id="muUnitULTGWrap">
+                  <label class="form-label fw-semibold small">ULTG Induk</label>
+                  <select class="form-select" id="muUnitULTG"><option value="">Pilih ULTG</option></select>
+                </div>
+                <button class="btn btn-success w-100" id="muBtnSaveUnit" type="submit">＋ Simpan Unit</button>
+              </form>
+            </section>
+          </div>
+
+          <div class="col-xl-7">
+            <section class="mu-card">
+              <div class="d-flex align-items-center mb-1">
+                <span class="mu-section-icon">👤</span>
+                <div><div class="mu-card-title">Tambah Personil</div><div class="mu-muted">Buat akun dan tentukan unit penempatan.</div></div>
+              </div>
+              <form id="muFormPersonil" class="mt-3">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold small">NIP / User ID</label>
+                    <input class="form-control" id="muNip" maxlength="40" autocomplete="off" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold small">Nama Personil</label>
+                    <input class="form-control" id="muNama" maxlength="120" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold small">Jabatan</label>
+                    <input class="form-control" id="muJabatan" maxlength="150" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold small">Password Awal</label>
+                    <input class="form-control" id="muPassword" type="password" minlength="6" autocomplete="new-password" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold small">Penempatan Akun</label>
+                    <select class="form-select" id="muPersonLevel" required>
+                      <option value="UIT">UIT</option>
+                      <option value="UPT">UPT</option>
+                      <option value="ULTG">ULTG</option>
+                      <option value="GI">GI</option>
+                    </select>
+                  </div>
+                  <div class="col-md-6 mu-hidden" id="muPersonUITWrap">
+                    <label class="form-label fw-semibold small">UIT</label>
+                    <select class="form-select" id="muPersonUIT"><option value="">Pilih UIT</option></select>
+                  </div>
+                  <div class="col-md-6 mu-hidden" id="muPersonUPTWrap">
+                    <label class="form-label fw-semibold small">UPT</label>
+                    <select class="form-select" id="muPersonUPT"><option value="">Pilih UPT</option></select>
+                  </div>
+                  <div class="col-md-6 mu-hidden" id="muPersonULTGWrap">
+                    <label class="form-label fw-semibold small">ULTG</label>
+                    <select class="form-select" id="muPersonULTG"><option value="">Pilih ULTG</option></select>
+                  </div>
+                  <div class="col-12 mu-hidden" id="muPersonGIWrap">
+                    <label class="form-label fw-semibold small">Gardu Induk (bisa pilih lebih dari satu)</label>
+                    <select class="form-select" id="muPersonGI" multiple size="5"></select>
+                    <div class="mu-help">Gunakan Ctrl (Windows) atau Command (Mac) untuk memilih beberapa GI.</div>
+                  </div>
+                </div>
+                <button class="btn btn-primary w-100 mt-3" id="muBtnSavePersonil" type="submit">＋ Buat Akun Personil</button>
+              </form>
+            </section>
+          </div>
+        </div>
+
+        <section class="mu-card mb-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div><div class="mu-card-title">Struktur Unit</div><div class="mu-muted">Daftar unit aktif beserta induk organisasinya.</div></div>
+            <input type="search" id="muCariUnit" class="form-control form-control-sm" style="max-width:240px" placeholder="Cari unit...">
+          </div>
+          <div class="mu-table-wrap">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead><tr><th>Level</th><th>Nama Unit</th><th>UIT</th><th>UPT</th><th>ULTG</th><th>Status</th></tr></thead>
+              <tbody id="muTabelUnit"><tr><td colspan="6" class="text-center text-muted py-4">Memuat data...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="mu-card">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div><div class="mu-card-title">Daftar Personil</div><div class="mu-muted">Akun yang terdaftar pada sheet user. Password tidak ditampilkan.</div></div>
+            <input type="search" id="muCariPersonil" class="form-control form-control-sm" style="max-width:240px" placeholder="Cari nama / NIP / unit...">
+          </div>
+          <div class="mu-table-wrap">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead><tr><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Level</th><th>Penempatan</th></tr></thead>
+              <tbody id="muTabelPersonil"><tr><td colspan="5" class="text-center text-muted py-4">Memuat data...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="assets/js/manajemen-user.js"></script>
+</body>
+</html>

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inventaris APD / K3 - PT PLN (Persero)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="layout-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn-mobile-menu" onclick="toggleSidebar(true)">☰ Menu</button>
+          <h1 class="h6 fw-bold mb-0" id="topbarTitle">Inventaris APD / K3</h1>
+        </div>
+        <div class="small text-muted fw-medium d-none d-sm-block" id="topbarUnit">-</div>
+      </header>
+
+      <main class="content-container">
+        <!-- INPUT / EDIT APD -->
+        <section id="page-apd-input" class="page-view active">
+          <div class="panel-card">
+            <div id="bannerModeEdit" class="alert alert-warning d-none justify-content-between align-items-center py-2 px-3 mb-3">
+              <span class="small fw-semibold">✏️ Mode Edit Data Alat <strong id="labelEditNo"></strong></span>
+              <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" onclick="batalEditMode()">Batal Edit</button>
+            </div>
+
+            <div class="quick-fill-box">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div>
+                  <div class="fw-bold small text-dark">Isi Form Otomatis (Paste Teks / Spesifikasi)</div>
+                  <div class="text-muted" style="font-size:0.74rem;">Paste format <code>Merk: Fluke | Tipe: 17B+ | SN: 12345</code>.</div>
+                </div>
+                <div class="d-flex flex-wrap gap-1">
+                  <button type="button" class="btn btn-sm btn-outline-accent py-1 px-2" onclick="isiContohFormOtomatis(0)">Contoh 1</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="isiContohFormOtomatis(1)">Contoh 2</button>
+                  <button type="button" class="btn btn-sm btn-accent py-1 px-2" onclick="terapkanAutoFillDariKotak()">Terapkan</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="bersihkanKotakAutoFill()">Bersihkan</button>
+                </div>
+              </div>
+              <textarea id="kotakAutoFillForm" class="form-control quick-fill-textarea" placeholder="Contoh: Nama Barang: Full Body Harness | Merk: Petzl | Tipe: Newton | Serial Number: SN-9981 | Exp: 31/12/2028 | Kondisi: Baik" onpaste="setTimeout(terapkanAutoFillDariKotak,0)"></textarea>
+              <div id="notifAutoFillForm" class="small mt-1 fw-medium"></div>
+            </div>
+
+            <form id="formAlatK3" onsubmit="simpanAPD(event)">
+              <input type="hidden" id="editRowNumber" value="">
+              <input type="hidden" id="editFotoUrlLama" value="">
+
+              <div class="section-block">
+                <div class="section-header">
+                  <span class="section-num">1</span>
+                  <div>
+                    <h2 class="section-title">Unit &amp; Nama Barang Standar</h2>
+                    <p class="section-desc">Hierarki Pusat, Unit Induk, Unit Pelaksana, Unit Layanan &amp; Gardu Induk</p>
+                  </div>
+                </div>
+                <div class="row g-3 mb-3">
+                  <div class="col-md-4 col-lg-2"><label class="form-label">Pusat</label><input type="text" id="pusat" class="form-control"></div>
+                  <div class="col-md-4 col-lg-2"><label class="form-label">Unit Induk</label><input type="text" id="unitInduk" class="form-control"></div>
+                  <div class="col-md-4 col-lg-2"><label class="form-label">Unit Pelaksana</label><input type="text" id="unitPelaksana" class="form-control"></div>
+                  <div class="col-md-6 col-lg-3"><label class="form-label">Unit Layanan</label><input type="text" id="unitLayanan" class="form-control"></div>
+                  <div class="col-md-6 col-lg-3">
+                    <label class="form-label">Gardu Induk</label>
+                    <select id="garduIndukSelect" class="form-select" style="display:none;" onchange="document.getElementById('garduInduk').value = this.value;"></select>
+                    <input type="text" id="garduInduk" class="form-control" value="-">
+                  </div>
+                </div>
+
+                <label class="form-label">Nama Barang (Standar) *</label>
+                <div class="input-group">
+                  <select id="namaBarang" class="form-select" required onchange="cekDuplikasiLangsung()">
+                    <option value="">-- Memuat daftar barang... --</option>
+                  </select>
+                  <button type="button" class="btn btn-outline-accent" onclick="bukaPanelMaster('tambah')">+ Tambah</button>
+                  <button type="button" class="btn btn-outline-secondary" onclick="bukaPanelMaster('edit')">Edit</button>
+                </div>
+
+                <div id="panelMasterBarang" class="master-panel" style="display:none;">
+                  <h6 id="judulPanelMaster" class="mb-3 fw-bold">Kelola Nama Barang Standar</h6>
+                  <div id="formTambahMaster">
+                    <div class="row g-2 mb-3">
+                      <div class="col-md-7"><input type="text" id="inputNamaBarangBaru" class="form-control form-control-sm" placeholder="Nama Barang Baru"></div>
+                      <div class="col-md-5"><input type="text" id="inputKategoriBaru" class="form-control form-control-sm" placeholder="Kategori (opsional)"></div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-accent" onclick="simpanMasterBaru()">Simpan ke Standar</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="tutupPanelMaster()">Tutup</button>
+                  </div>
+                  <div id="formEditMaster" style="display:none;">
+                    <select id="pilihItemEdit" class="form-select form-select-sm mb-2" onchange="isiFormEditDariPilihan()"></select>
+                    <div class="row g-2 mb-3">
+                      <div class="col-md-7"><input type="text" id="inputNamaBarangEdit" class="form-control form-control-sm"></div>
+                      <div class="col-md-5"><input type="text" id="inputKategoriEdit" class="form-control form-control-sm"></div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-accent" onclick="simpanMasterEdit()">Update Standar</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="tutupPanelMaster()">Tutup</button>
+                  </div>
+                  <div id="notifMaster" class="small mt-2 fw-medium"></div>
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-header">
+                  <span class="section-num">2</span>
+                  <div>
+                    <h2 class="section-title">Identitas &amp; Spesifikasi Teknis</h2>
+                    <p class="section-desc">Detail pabrikan, nomor seri, serta ukuran/kapasitas alat</p>
+                  </div>
+                </div>
+                <div class="row g-3">
+                  <div class="col-md-4"><label class="form-label">Merk</label><input type="text" id="merk" class="form-control"></div>
+                  <div class="col-md-4"><label class="form-label">Tipe</label><input type="text" id="tipe" class="form-control"></div>
+                  <div class="col-md-4">
+                    <label class="form-label">Serial Number</label>
+                    <input type="text" id="serialNumber" class="form-control" oninput="cekDuplikasiLangsung()">
+                    <div id="notifDuplikasiLangsung" class="alert alert-danger py-1 px-2 mt-1 mb-0 small" style="display:none;"></div>
+                  </div>
+                  <div class="col-md-4"><label class="form-label">Made In</label><input type="text" id="madeIn" class="form-control"></div>
+                  <div class="col-md-4"><label class="form-label">Akurasi</label><input type="text" id="akurasi" class="form-control"></div>
+                  <div class="col-md-4"><label class="form-label">Range Pengukuran</label><input type="text" id="rangePengukuran" class="form-control"></div>
+                  <div class="col-md-4"><label class="form-label">Berat</label><input type="text" id="berat" class="form-control"></div>
+                  <div class="col-md-4"><label class="form-label">Dimension</label><input type="text" id="dimension" class="form-control"></div>
+                  <div class="col-md-4"><label class="form-label">Power</label><input type="text" id="power" class="form-control"></div>
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-header">
+                  <span class="section-num">3</span>
+                  <div>
+                    <h2 class="section-title">Masa Pakai, Dokumen &amp; Kalibrasi</h2>
+                    <p class="section-desc">Tahun perolehan, produksi, expired, manual, dan kalibrasi</p>
+                  </div>
+                </div>
+                <div class="row g-3">
+                  <div class="col-md-4"><label class="form-label">Tahun Perolehan</label><input type="text" id="tahunPerolehan" class="form-control"></div>
+                  <div class="col-md-4"><label class="form-label">Tahun Produksi</label><input type="text" id="tahunProduksi" class="form-control"></div>
+                  <div class="col-md-4"><label class="form-label">Exp</label><input type="text" id="exp" class="form-control" placeholder="MM/YYYY atau DD/MM/YYYY" oninput="cekExpiredOtomatisKondisi()"></div>
+                  <div class="col-md-6"><label class="form-label">User Manual</label><input type="text" id="userManual" class="form-control"></div>
+                  <div class="col-md-6"><label class="form-label">Kalibrasi</label><input type="text" id="kalibrasi" class="form-control"></div>
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-header">
+                  <span class="section-num">4</span>
+                  <div>
+                    <h2 class="section-title">Foto &amp; Kondisi Alat</h2>
+                    <p class="section-desc">Ambil foto dari kamera atau pilih banyak gambar dari galeri</p>
+                  </div>
+                </div>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Kondisi</label>
+                    <select id="kondisi" class="form-select">
+                      <option value="Baik" selected>Baik</option>
+                      <option value="Expired">Expired</option>
+                      <option value="Kurang Baik / Perlu Perbaikan">Kurang Baik / Perlu Perbaikan</option>
+                      <option value="Rusak / Tidak Layak">Rusak / Tidak Layak</option>
+                    </select>
+                  </div>
+                  <div class="col-md-6"><label class="form-label">Keterangan</label><input type="text" id="keterangan" class="form-control"></div>
+                  <div class="col-12">
+                    <label class="form-label">Foto Alat <span id="apdPhotoQuotaBadge" class="badge bg-info-subtle text-primary ms-1">0 / 10 foto</span></label>
+                    <input type="file" id="fotoKamera" accept="image/*" capture="environment" class="d-none" onchange="apdOnPhotosSelected(event)">
+                    <input type="file" id="fotoGaleri" accept="image/*" multiple class="d-none" onchange="apdOnPhotosSelected(event)">
+                    <div class="photo-picker-actions">
+                      <label for="fotoKamera" class="photo-picker-btn btn-kamera">📷 Kamera</label>
+                      <label for="fotoGaleri" class="photo-picker-btn btn-galeri">🖼️ Galeri</label>
+                    </div>
+                    <div id="apdPhotosWrap" class="mt-2" style="display:none;">
+                      <div id="apdPhotosGrid" class="ba-photo-grid"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                <div id="statusSubmit" class="small fw-semibold"></div>
+                <button type="submit" id="btnSubmitForm" class="btn btn-accent px-4">Simpan Data Alat</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- DASHBOARD -->
+        <section id="page-apd-dashboard" class="page-view">
+          <div class="panel-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="h5 fw-bold mb-0">Dashboard Monitoring Inventaris K3</h2>
+              <button type="button" class="btn btn-sm btn-outline-accent" onclick="muatSemuaDataAPD(true)">Refresh</button>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">Total Inventaris</div><div class="kpi-value" id="dashTotal">0</div></div></div>
+              <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">Kondisi Baik</div><div class="kpi-value text-success" id="dashBaik">0</div></div></div>
+              <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">Perlu Perhatian</div><div class="kpi-value text-warning" id="dashPerhatian">0</div></div></div>
+              <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">Sudah Expired</div><div class="kpi-value text-danger" id="dashExpired">0</div></div></div>
+            </div>
+            <div class="row g-3">
+              <div class="col-lg-6"><div class="p-3 border rounded-3"><h3 class="h6 fw-bold mb-3">Komposisi Kondisi</h3><div id="dashChartKondisi"></div></div></div>
+              <div class="col-lg-6"><div class="p-3 border rounded-3"><h3 class="h6 fw-bold mb-3">Status Masa Berlaku</h3><div id="dashChartExpired"></div></div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIWAYAT PEMERIKSAAN -->
+        <section id="page-apd-riwayat" class="page-view">
+          <div class="panel-card">
+            <h2 class="h5 fw-bold mb-3">Input Pemeriksaan / Pemeliharaan</h2>
+            <form id="formRiwayat" onsubmit="simpanRiwayat(event)">
+              <div class="row g-3">
+                <div class="col-md-8"><label class="form-label">Pilih Alat *</label><select id="riwPilihAlat" class="form-select" required></select></div>
+                <div class="col-md-4"><label class="form-label">Tanggal *</label><input type="date" id="riwTanggal" class="form-control" required></div>
+                <div class="col-md-4"><label class="form-label">Jenis Kegiatan *</label><select id="riwJenis" class="form-select" required><option>Inspeksi Rutin</option><option>Pemeriksaan Kondisi</option><option>Pemeliharaan Preventif</option><option>Perbaikan</option><option>Kalibrasi</option></select></div>
+                <div class="col-md-4"><label class="form-label">Kondisi Hasil *</label><select id="riwKondisi" class="form-select" required><option>Baik</option><option>Baik dengan catatan</option><option>Perlu perbaikan</option><option>Rusak / Tidak layak</option></select></div>
+                <div class="col-md-4"><label class="form-label">Foto Bukti</label><input type="file" id="riwFoto" accept="image/*" class="form-control"></div>
+                <div class="col-md-6"><label class="form-label">Temuan</label><textarea id="riwTemuan" class="form-control" rows="2"></textarea></div>
+                <div class="col-md-6"><label class="form-label">Tindakan</label><textarea id="riwTindakan" class="form-control" rows="2"></textarea></div>
+              </div>
+              <div class="d-flex justify-content-between align-items-center mt-3">
+                <div id="riwNotif" class="small fw-semibold"></div>
+                <button type="submit" id="btnSimpanRiwayat" class="btn btn-accent px-4">Simpan Riwayat</button>
+              </div>
+            </form>
+          </div>
+          <div class="panel-card">
+            <h3 class="h6 fw-bold mb-3">Daftar Riwayat Pemeriksaan</h3>
+            <div class="table-responsive">
+              <table class="table table-hover table-custom align-middle mb-0">
+                <thead><tr><th>Tanggal</th><th>Nama Alat</th><th>Serial Number</th><th>Kegiatan</th><th>Kondisi</th><th>Temuan / Tindakan</th><th>Petugas</th><th>Foto</th></tr></thead>
+                <tbody id="tabelRiwayat"><tr><td colspan="8" class="text-center text-muted py-4">Belum ada riwayat.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- DAFTAR SELURUH ALAT -->
+        <section id="page-apd-daftar" class="page-view">
+          <div class="panel-card">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <h2 class="h5 fw-bold mb-0">Daftar Seluruh Alat Kerja K3</h2>
+              <button type="button" class="btn btn-sm btn-outline-accent" onclick="muatSemuaDataAPD(true)">Refresh Data</button>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-md-4"><input type="search" id="cariDaftarAlat" class="form-control" placeholder="Cari nama barang, merk, SN, GI..." oninput="renderDaftarAlatTersaring()"></div>
+              <div class="col-md-4">
+                <select id="filterScopeUnitAlat" class="form-select" onchange="onUbahScopeUnitAlat()">
+                  <option value="ALL_ALLOWED">Unit Saya &amp; Di Bawahnya</option>
+                  <option value="ONLY_MINE">Hanya Unit Saya Saja</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <select id="sortExpiredAlat" class="form-select" onchange="renderDaftarAlatTersaring()">
+                  <option value="default">Filter: Semua Status Exp</option>
+                  <option value="exp_sudah">Filter: Sudah Expired</option>
+                  <option value="exp_segera">Filter: Segera Expired (≤ 1 Tahun)</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover table-custom align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th class="sortable" onclick="ubahSortirAlat('no')">NO <span class="sort-icon" id="sort-no">⇅</span></th>
+                    <th class="sortable" onclick="ubahSortirAlat('unit')">UNIT / GI <span class="sort-icon" id="sort-unit">⇅</span></th>
+                    <th class="sortable" onclick="ubahSortirAlat('namaBarang')">NAMA BARANG <span class="sort-icon" id="sort-namaBarang">⇅</span></th>
+                    <th class="sortable" onclick="ubahSortirAlat('merk')">MERK / TIPE <span class="sort-icon" id="sort-merk">⇅</span></th>
+                    <th class="sortable" onclick="ubahSortirAlat('serialNumber')">SERIAL NUMBER <span class="sort-icon" id="sort-serialNumber">⇅</span></th>
+                    <th class="sortable" onclick="ubahSortirAlat('exp')">EXP <span class="sort-icon" id="sort-exp">⇅</span></th>
+                    <th class="sortable" onclick="ubahSortirAlat('kondisi')">KONDISI <span class="sort-icon" id="sort-kondisi">⇅</span></th>
+                    <th class="text-center" style="width:108px;">AKSI</th>
+                  </tr>
+                </thead>
+                <tbody id="tabelDaftarAlat"><tr><td colspan="8" class="text-center text-muted py-4">Memuat...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ANALISA DATA -->
+        <section id="page-apd-analisa" class="page-view">
+          <div class="panel-card">
+            <h2 class="h5 fw-bold mb-3">Rekap per Nama Barang</h2>
+            <div class="table-responsive">
+              <table class="table table-hover table-custom align-middle mb-0">
+                <thead><tr><th>Nama Barang</th><th>Jumlah</th><th>Baik</th><th>Kurang / Rusak / Exp</th></tr></thead>
+                <tbody id="tabelAnalisaBarang"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL DETAIL ALAT -->
+  <div id="modalDetailAlat" class="detail-alat-overlay" onclick="if(event.target===this)tutupDetailAlat()">
+    <div class="detail-alat-modal">
+      <div class="detail-alat-header">
+        <h5 id="judulDetailAlat" class="mb-0 fw-bold">Detail Alat</h5>
+        <button type="button" class="btn btn-sm btn-outline-light" onclick="tutupDetailAlat()">✕ Tutup</button>
+      </div>
+      <div id="isiDetailAlat" class="detail-alat-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="assets/js/apd.js?v=3"></script>
+</body>
+</html>

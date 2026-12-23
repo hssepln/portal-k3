@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Berita Acara - PT PLN (Persero)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="layout-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn-mobile-menu" onclick="toggleSidebar(true)">☰ Menu</button>
+          <h1 class="h6 fw-bold mb-0" id="topbarTitle">Berita Acara</h1>
+        </div>
+        <div class="small text-muted fw-medium d-none d-sm-block" id="topbarUnit">-</div>
+      </header>
+
+      <main class="content-container">
+        <!-- INPUT BERITA ACARA -->
+        <section id="page-ba-input" class="page-view active">
+          <div class="panel-card">
+            <div id="baEditBanner" class="alert alert-warning d-none justify-content-between align-items-center py-2 px-3 mb-3">
+              <span class="small fw-semibold">✏️ Mode Edit Berita Acara: <strong id="baEditNomorLabel">-</strong></span>
+              <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" onclick="baResetForm(true)">Batal Edit</button>
+            </div>
+
+            <form id="baForm" onsubmit="baSubmitForm(event)">
+              <input type="hidden" id="baEditRow" value="">
+
+              <div class="section-block">
+                <div class="section-header">
+                  <span class="section-num">1</span>
+                  <div>
+                    <h2 class="section-title">Informasi Umum Berita Acara</h2>
+                    <p class="section-desc">Pilih unit, tanggal pelaksanaan, lokasi Gardu Induk, dan uraian kegiatan</p>
+                  </div>
+                </div>
+                <div class="row g-3 mb-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Unit</label>
+                    <select id="baUnitSelect" class="form-select" onchange="baOnUnitChange()">
+                      <option value="UPT Madiun">UPT Madiun</option>
+                      <option value="ULTG Madiun">ULTG Madiun</option>
+                      <option value="ULTG Babat">ULTG Babat</option>
+                      <option value="ULTG Kediri">ULTG Kediri</option>
+                      <option value="__MANUAL__">-- Input Unit Manual --</option>
+                    </select>
+                    <input type="text" id="baUnitManual" class="form-control mt-2" placeholder="Ketik nama unit..." style="display:none;">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Tanggal *</label>
+                    <input type="date" id="baTanggal" class="form-control" required onchange="baUpdateTanggalPreview()">
+                    <div id="baTanggalPreview" class="small text-muted mt-1 fw-medium">-</div>
+                  </div>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">Lokasi / Gardu Induk *</label>
+                  <div class="autocomplete-wrap">
+                    <input type="text" id="baLokasi" class="form-control" placeholder="Ketik untuk mencari dari MasterGI..." autocomplete="off" required
+                      onfocus="baCloseAllSignerSuggestions(null); baRenderLokasiSuggestions(this.value)"
+                      oninput="baRenderLokasiSuggestions(this.value)"
+                      onkeydown="baOnLokasiKeyDown(event)">
+                    <div class="autocomplete-list" id="baLokasiAcList"></div>
+                  </div>
+                  <div id="baMasterGiStatus" class="text-muted mt-1" style="font-size:0.76rem;">Memuat MasterGI...</div>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">Jenis Kegiatan *</label>
+                  <input type="text" id="baJenis" class="form-control" placeholder="Masukkan jenis kegiatan / pekerjaan" required>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">Uraian Berita Acara *</label>
+                  <textarea id="baUraian" class="form-control" rows="4" placeholder="Tuliskan detail pelaksanaan kegiatan..." required></textarea>
+                  <div class="text-muted mt-1" style="font-size:0.75rem;">Kalimat penutup standar disertakan otomatis di akhir uraian.</div>
+                </div>
+                <div>
+                  <label class="form-label">Keterangan Tambahan (Opsional)</label>
+                  <input type="text" id="baKeterangan" class="form-control" placeholder="Catatan tambahan bila ada">
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-header">
+                  <span class="section-num">2</span>
+                  <div>
+                    <h2 class="section-title">Penandatangan</h2>
+                    <p class="section-desc">Ketik nama untuk autocomplete dari MasterUser, lalu gambar atau unggah TTD</p>
+                  </div>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-2 px-3 border rounded-3 bg-light">
+                  <span id="baMasterUserStatus" class="small text-muted">Memuat MasterUser...</span>
+                  <button type="button" class="btn btn-sm btn-outline-accent" onclick="baLoadMasterUser(true)">Refresh Pegawai</button>
+                </div>
+                <div id="baSignersContainer"></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="baAddSigner()">+ Tambah Penandatangan</button>
+              </div>
+
+              <div class="section-block">
+                <div class="section-header">
+                  <span class="section-num">3</span>
+                  <div>
+                    <h2 class="section-title">Dokumentasi Foto</h2>
+                    <p class="section-desc">Maksimal 20 foto (dikompres otomatis sebelum dikirim ke Google Drive)</p>
+                  </div>
+                </div>
+                <div id="baExistingPhotosWrap" class="mb-3" style="display:none;">
+                  <label class="form-label">Foto Tersimpan Saat Ini</label>
+                  <div id="baExistingPhotosGrid" class="ba-photo-grid"></div>
+                </div>
+                <div>
+                  <label class="form-label">Tambah Foto Baru <span id="baPhotoQuotaBadge" class="badge bg-info-subtle text-primary ms-1">0 / 20 foto</span></label>
+                  <input type="file" id="baFotosKamera" accept="image/*" capture="environment" class="d-none" onchange="baOnNewPhotosSelected(event)">
+                  <input type="file" id="baFotosGaleri" accept="image/*" multiple class="d-none" onchange="baOnNewPhotosSelected(event)">
+                  <div class="photo-picker-actions">
+                    <label for="baFotosKamera" class="photo-picker-btn btn-kamera">📷 Kamera</label>
+                    <label for="baFotosGaleri" class="photo-picker-btn btn-galeri">🖼️ Galeri</label>
+                  </div>
+                </div>
+                <div id="baNewPhotosWrap" class="mt-2" style="display:none;">
+                  <label class="form-label">Preview Foto Baru</label>
+                  <div id="baNewPhotosGrid" class="ba-photo-grid"></div>
+                </div>
+              </div>
+
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                <div id="baStatusMsg" class="small fw-semibold"></div>
+                <div class="d-flex gap-2">
+                  <button type="button" class="btn btn-outline-secondary" onclick="baResetForm(true)">Reset</button>
+                  <button type="submit" id="baSubmitBtn" class="btn btn-accent px-4">Simpan Berita Acara</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- ARSIP BERITA ACARA -->
+        <section id="page-ba-riwayat" class="page-view">
+          <div class="panel-card">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <h2 class="h5 fw-bold mb-0">Arsip Berita Acara</h2>
+              <button type="button" class="btn btn-sm btn-outline-accent" onclick="baLoadRiwayat(true)">Muat Ulang</button>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-md-4"><input type="search" id="baFilterSearch" class="form-control" placeholder="Cari No BA / Lokasi / Kegiatan..." oninput="baRenderTable()"></div>
+              <div class="col-md-3">
+                <select id="baFilterUltg" class="form-select" onchange="baRenderTable()">
+                  <option value="">Semua Unit</option>
+                  <option value="UPT Madiun">UPT Madiun</option>
+                  <option value="ULTG MADIUN">ULTG MADIUN</option>
+                  <option value="ULTG BABAT">ULTG BABAT</option>
+                  <option value="ULTG KEDIRI">ULTG KEDIRI</option>
+                </select>
+              </div>
+              <div class="col-md-2"><input type="date" id="baFilterDateFrom" class="form-control" onchange="baRenderTable()"></div>
+              <div class="col-md-2"><input type="date" id="baFilterDateTo" class="form-control" onchange="baRenderTable()"></div>
+              <div class="col-md-1"><button type="button" class="btn btn-outline-secondary w-100" onclick="baResetFilter()">Reset</button></div>
+            </div>
+            <div id="baRiwayatStatus" class="small text-muted mb-2">Memuat data...</div>
+            <div class="table-responsive">
+              <table class="table table-hover table-custom align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th class="sortable" onclick="baToggleSort('nomor')">No BA ⇅</th>
+                    <th class="sortable" onclick="baToggleSort('ultg')">Unit ⇅</th>
+                    <th class="sortable" onclick="baToggleSort('tanggal')">Tanggal ⇅</th>
+                    <th class="sortable" onclick="baToggleSort('lokasi')">Lokasi / GI ⇅</th>
+                    <th class="sortable" onclick="baToggleSort('jenis')">Jenis Kegiatan ⇅</th>
+                    <th class="sortable" onclick="baToggleSort('jumlahFoto')">Foto ⇅</th>
+                    <th class="text-center" style="width:136px;">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="baRiwayatBody"><tr><td colspan="7" class="text-center text-muted py-4">Memuat data...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL DETAIL BA -->
+  <div id="modalDetailBA" class="detail-alat-overlay" onclick="if(event.target===this)baCloseDetail()">
+    <div class="detail-alat-modal">
+      <div class="detail-alat-header">
+        <h5 id="baDetailTitle" class="mb-0 fw-bold">Pratinjau Berita Acara</h5>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-sm btn-light" onclick="baCetakDetailAktif()">🖨 Cetak</button>
+          <button type="button" class="btn btn-sm btn-warning" onclick="baEditDetailAktif()">✏️ Edit</button>
+          <button type="button" class="btn btn-sm btn-danger" onclick="baHapusDetailAktif()">🗑 Hapus</button>
+          <button type="button" class="btn btn-sm btn-outline-light" onclick="baCloseDetail()">✕</button>
+        </div>
+      </div>
+      <div id="baDetailContent" class="detail-alat-body"></div>
+    </div>
+  </div>
+
+  <div id="printArea"></div>
+
+  <script src="app.js"></script>
+  <script src="assets/js/ba.js?v=3"></script>
+</body>
+</html>
