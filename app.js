@@ -17,6 +17,7 @@ async function api(path, options = {}) {
   const body = options.body ? JSON.parse(options.body) : {};
   let result;
   let status;
+  let serverError;
   if (window.google?.script?.run) {
     const response = await new Promise((resolve, reject) => {
       window.google.script.run
@@ -26,6 +27,7 @@ async function api(path, options = {}) {
     });
     result = response.data || {};
     status = response.status;
+    serverError = response.error;
   } else {
     throw new Error('Buka Portal K3 melalui URL deployment Google Apps Script.');
   }
@@ -34,7 +36,7 @@ async function api(path, options = {}) {
       sessionStorage.removeItem(SESSION_KEY);
       currentUser = null;
     }
-    throw new Error(result.error || 'Permintaan gagal. Silakan coba kembali.');
+    throw new Error(serverError || result.error || 'Permintaan gagal. Silakan coba kembali.');
   }
   return result;
 }
