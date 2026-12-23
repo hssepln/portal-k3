@@ -63,8 +63,10 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
   const spreadsheet = new MockSpreadsheet();
   const properties = new Map([['ROOT_BOOTSTRAP_PASSWORD', 'bootstrap-test-secret']]);
   const cache = new Map();
+  const logs = [];
   const context = {
     console,
+    Logger: { log: value => logs.push(value) },
     SpreadsheetApp: { openById: () => spreadsheet },
     PropertiesService: {
       getScriptProperties: () => ({
@@ -91,6 +93,12 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
   };
   runInNewContext(await readFile(new URL('../gas/Code.gs', import.meta.url), 'utf8'), context);
   context.setupPortal();
+  const diagnostic = JSON.parse(context.diagnosePortal());
+  assert.equal(diagnostic.spreadsheetAccessible, true);
+  assert.equal(diagnostic.bootstrapPasswordConfigured, true);
+  assert.equal(diagnostic.sheets.Users, 'OK');
+  assert.equal(diagnostic.rootAccount, 'belum dibuat');
+  assert.equal(logs.length, 1);
 
   const units = spreadsheet.getSheetByName('Units');
   units.getRange(2, 1, 2, 7).setValues([

@@ -59,6 +59,61 @@ function setupPortal() {
   return 'Struktur Portal K3 sudah siap. Tab data tetap kosong sampai digunakan aplikasi.';
 }
 
+function diagnosePortal() {
+  const report = {
+    spreadsheetAccessible: false,
+    bootstrapPasswordConfigured: false,
+    authPepperConfigured: false,
+    sheets: {},
+    rootAccount: 'belum dibuat',
+    activeUnitCount: null
+  };
+  const properties = PropertiesService.getScriptProperties();
+  report.bootstrapPasswordConfigured = Boolean(properties.getProperty('ROOT_BOOTSTRAP_PASSWORD'));
+  report.authPepperConfigured = Boolean(properties.getProperty('PORTAL_AUTH_PEPPER'));
+
+  try {
+    spreadsheetCache = SpreadsheetApp.openById(PORTAL.spreadsheetId);
+    report.spreadsheetAccessible = true;
+    Object.keys(SHEET_HEADERS).forEach(name => {
+      try {
+        const sheet = spreadsheetCache.getSheetByName(name);
+        if (!sheet) {
+          report.sheets[name] = 'tab tidak ditemukan';
+          return;
+        }
+        const expected = SHEET_HEADERS[name];
+        const actual = sheet.getRange(1, 1, 1, expected.length).getDisplayValues()[0];
+        const mismatched = expected.filter((header, index) => actual[index] !== header);
+        report.sheets[name] = mismatched.length ? `header tidak cocok: ${mismatched.join(', ')}` : 'OK';
+      } catch {
+        report.sheets[name] = 'gagal membaca header';
+      }
+    });
+
+    if (report.sheets.Users === 'OK') {
+      const users = readRows_('Users');
+      const root = users.find(user => String(user.username).toLowerCase() === 'root');
+      if (root) {
+        report.rootAccount = root.password_hash && root.password_salt &&
+          Number(root.password_iterations) === PORTAL.passwordIterations
+          ? 'ada; format hash valid'
+          : 'ada; format hash salah—hapus baris ROOT agar dapat dibuat ulang';
+      }
+    }
+
+    if (report.sheets.Units === 'OK') {
+      report.activeUnitCount = readRows_('Units')
+        .filter(unit => String(unit.status).toUpperCase() === 'AKTIF').length;
+    }
+  } catch {
+    report.spreadsheetAccessible = false;
+  }
+  const output = JSON.stringify(report, null, 2);
+  Logger.log(output);
+  return output;
+}
+
 function portalApi(request) {
   spreadsheetCache = null;
   try {
