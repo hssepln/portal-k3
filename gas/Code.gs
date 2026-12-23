@@ -134,6 +134,9 @@ function portalApi(request) {
     if (path === '/auth/password' && method === 'POST') return changePassword_(request.token, body);
     if (path === '/users' && method === 'GET') return listUsers_(request.token);
     if (path === '/users' && method === 'POST') return createUser_(request.token, body);
+    const userMatch = path.match(/^\/users\/([a-zA-Z0-9-]{1,80})$/);
+    if (userMatch && method === 'PATCH') return updateUser_(request.token, userMatch[1], body);
+    if (userMatch && method === 'DELETE') return deleteUser_(request.token, userMatch[1]);
     if (path === '/records' && method === 'GET') return listRecords_(request.token, request.path);
     if (path === '/records' && method === 'POST') return createRecord_(request.token, body);
     const match = path.match(/^\/records\/([a-zA-Z0-9-]{1,80})$/);
@@ -353,6 +356,74 @@ function createUser_(token, body) {
     appendAudit_(actor, 'USER_CREATE', 'Users', user.user_id, unit.unit_id, `${username} / ${role}`);
   });
   return { status: 201, data: { user: publicUser_(user) } };
+}
+
+function updateUser_(token, userId, body) {
+  const actor = authenticate_(token);
+  if (actor.role !== 'root') throw apiError_('Hanya ROOT yang dapat mengubah user.', 403);
+  return withLock_(() => {
+    const user = readRows_('Users').find(row => row.user_id === userId);
+    if (!user) throw apiError_('User tidak ditemukan.', 404);
+    if (user.role === 'root') throw apiError_('Akun ROOT utama tidak dapat diubah dari pengelolaan user.', 403);
+
+    const name = String(body.nama_lengkap || '').trim();
+    const unitId = String(body.unit_id || '').trim();
+    const role = String(body.role || '');
+    const status = String(body.status || '').toUpperCase();
+    const unit = activeUnits_().units.find(row => row.unit_id === unitId);
+    if (!name || name.length > 100) throw apiError_('Nama lengkap wajib diisi (maksimal 100 karakter).', 400);
+    if (!unit) throw apiError_('Pilih unit aktif yang lengkap dari daftar.', 400);
+    if (!['admin', 'input_only'].includes(role)) throw apiError_('Hak akses harus admin atau input-only.', 400);
+    if (!['AKTIF', 'NONAKTIF'].includes(status)) throw apiError_('Status user harus AKTIF atau NONAKTIF.', 400);
+
+    user.nama_lengkap = name;
+    user.unit_id = unit.unit_id;
+    user.unit_level = unit.unit_level;
+    user.role = role;
+    user.status = status;
+    user.updated_at = new Date().toISOString();
+    const newPassword = typeof body.password === 'string' ? body.password : '';
+    if (newPassword) {
+      if (newPassword.length < 8 || newPassword.length > 256) {
+        throw apiError_('Password baru harus memiliki 8–256 karakter.', 400);
+      }
+      const salt = randomHex_(16);
+      user.password_salt = salt;
+      user.password_iterations = PORTAL.passwordIterations;
+      user.password_hash = hashPassword_(newPassword, salt, PORTAL.passwordIterations);
+    }
+
+    writeRow_('Users', user._row, user);
+    if (status === 'NONAKTIF' || newPassword) revokeUserSessions_(user.user_id);
+    appendAudit_(actor, 'USER_UPDATE', 'Users', user.user_id, user.unit_id, `${user.username} / ${role} / ${status}`);
+    return success_({ user: publicUser_(user) });
+  });
+}
+
+function deleteUser_(token, userId) {
+  const actor = authenticate_(token);
+  if (actor.role !== 'root') throw apiError_('Hanya ROOT yang dapat menghapus user.', 403);
+  return withLock_(() => {
+    const user = readRows_('Users').find(row => row.user_id === userId);
+    if (!user) throw apiError_('User tidak ditemukan.', 404);
+    if (user.role === 'root' || user.user_id === actor.user_id) {
+      throw apiError_('Akun ROOT yang sedang digunakan tidak dapat dihapus.', 403);
+    }
+    revokeUserSessions_(user.user_id);
+    appendAudit_(actor, 'USER_DELETE', 'Users', user.user_id, user.unit_id, user.username);
+    getSheet_('Users').deleteRow(user._row);
+    return success_({ ok: true });
+  });
+}
+
+function revokeUserSessions_(userId) {
+  const revokedAt = new Date().toISOString();
+  readRows_('Sessions').forEach(session => {
+    if (session.user_id === userId && !session.revoked_at) {
+      session.revoked_at = revokedAt;
+      writeRow_('Sessions', session._row, session);
+    }
+  });
 }
 
 function changePassword_(token, body) {

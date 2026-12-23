@@ -210,10 +210,22 @@ async function renderUsers() {
         <button class="button button-primary" type="submit">Buat akun <span>→</span></button>
       </form>
       <section class="form-card users-card"><div class="users-heading"><div><h2>Daftar pengguna</h2><p>${result.users.length} akun terdaftar</p></div></div>
-        <div class="user-table-wrap"><table><thead><tr><th>Username</th><th>Tingkatan / unit</th><th>Akses</th><th>Status</th></tr></thead><tbody>${result.users.map(user => `<tr><td><strong>${escapeHtml(user.username)}</strong>${user.role === 'root' ? '<span class="root-badge">ROOT</span>' : ''}</td><td>${escapeHtml(user.org_level)}<small>${escapeHtml(user.org_unit)}</small></td><td>${user.role === 'root' ? 'Super admin' : user.role === 'admin' ? 'Admin unit' : 'Input-only'}</td><td><span class="${user.status === 'AKTIF' ? 'enabled-status' : 'disabled-status'}">${user.status === 'AKTIF' ? 'Aktif' : 'Nonaktif'}</span></td></tr>`).join('')}</tbody></table></div>
+        <div class="user-table-wrap"><table><thead><tr><th>Username</th><th>Tingkatan / unit</th><th>Akses</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${result.users.map(user => `<tr><td><strong>${escapeHtml(user.username)}</strong>${user.role === 'root' ? '<span class="root-badge">ROOT</span>' : ''}</td><td>${escapeHtml(user.org_level)}<small>${escapeHtml(user.org_unit)}</small></td><td>${user.role === 'root' ? 'Super admin' : user.role === 'admin' ? 'Admin unit' : 'Input-only'}</td><td><span class="${user.status === 'AKTIF' ? 'enabled-status' : 'disabled-status'}">${user.status === 'AKTIF' ? 'Aktif' : 'Nonaktif'}</span></td><td>${user.role === 'root' ? '—' : `<div class="user-actions"><button type="button" data-edit-user="${escapeHtml(user.id)}" data-user="${escapeHtml(JSON.stringify(user))}">Ubah</button><button type="button" data-delete-user="${escapeHtml(user.id)}">Hapus</button></div>`}</td></tr>`).join('')}</tbody></table></div>
         <div class="role-explainer"><strong>Hak akses unit</strong><p><b>Admin unit</b> dapat menambah, mengubah, dan menghapus data pada unitnya. <b>User biasa</b> hanya dapat menambah data. ROOT mengelola semua unit dan pengguna.</p></div>
       </section>
     </section>
+    <dialog class="user-edit-dialog" id="user-edit-dialog">
+      <form class="form-card" id="edit-user-form">
+        <div class="users-heading"><div><h2>Ubah pengguna</h2><p>Username tidak dapat diubah.</p></div><button class="dialog-close" type="button" id="close-edit-user" aria-label="Tutup">×</button></div>
+        <input type="hidden" name="user_id">
+        <label for="edit-full-name">Nama lengkap</label><input id="edit-full-name" name="nama_lengkap" maxlength="100" required>
+        <label for="edit-unit">Unit</label><select id="edit-unit" name="unit_id" required>${result.units.map(unit => `<option value="${escapeHtml(unit.unit_id)}">${escapeHtml(unit.unit_level)} — ${escapeHtml(unit.nama_unit)}</option>`).join('')}</select>
+        <label for="edit-role">Hak akses</label><select id="edit-role" name="role"><option value="input_only">User biasa — hanya input</option><option value="admin">Admin unit — CRUD</option></select>
+        <label for="edit-status">Status akun</label><select id="edit-status" name="status"><option value="AKTIF">Aktif</option><option value="NONAKTIF">Nonaktif</option></select>
+        <label for="edit-password">Password baru <span class="optional-note">(opsional, minimal 8 karakter)</span></label><input id="edit-password" name="password" type="password" minlength="8" autocomplete="new-password">
+        <div class="dialog-actions"><button class="button button-secondary" type="button" id="cancel-edit-user">Batal</button><button class="button button-primary" type="submit">Simpan perubahan</button></div>
+      </form>
+    </dialog>
     ${passwordForm}
   `;
 }
@@ -267,6 +279,54 @@ function bindPageActions() {
       renderApp();
     }
   });
+  const editDialog = document.querySelector('#user-edit-dialog');
+  document.querySelectorAll('[data-edit-user]').forEach(button => button.addEventListener('click', () => {
+    const userData = JSON.parse(button.dataset.user);
+    if (!userData) {
+      pageMessage = 'Data akun tidak dapat dimuat. Segarkan halaman dan coba lagi.';
+      renderApp();
+      return;
+    }
+    const form = document.querySelector('#edit-user-form');
+    form.elements.user_id.value = userData.id;
+    form.elements.nama_lengkap.value = userData.nama_lengkap || '';
+    form.elements.unit_id.value = userData.unit_id || '';
+    form.elements.role.value = userData.role;
+    form.elements.status.value = userData.status;
+    form.elements.password.value = '';
+    editDialog.showModal();
+  }));
+  document.querySelector('#close-edit-user')?.addEventListener('click', () => editDialog.close());
+  document.querySelector('#cancel-edit-user')?.addEventListener('click', () => editDialog.close());
+  const editUserForm = document.querySelector('#edit-user-form');
+  if (editUserForm) editUserForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(editUserForm));
+    try {
+      await api(`/users/${encodeURIComponent(values.user_id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(values)
+      });
+      pageMessage = 'Data pengguna berhasil diperbarui.';
+      editDialog.close();
+      renderApp();
+    } catch (error) {
+      pageMessage = error.message;
+      renderApp();
+    }
+  });
+  document.querySelectorAll('[data-delete-user]').forEach(button => button.addEventListener('click', async () => {
+    const row = button.closest('tr');
+    const username = row.querySelector('td strong').textContent.trim();
+    if (!window.confirm(`Hapus akun "${username}"? Semua sesi login akun ini akan dicabut.`)) return;
+    try {
+      await api(`/users/${encodeURIComponent(button.dataset.deleteUser)}`, { method: 'DELETE' });
+      pageMessage = `Akun ${username} berhasil dihapus.`;
+    } catch (error) {
+      pageMessage = error.message;
+    }
+    renderApp();
+  }));
   const recordForm = document.querySelector('#create-record-form');
   if (recordForm) recordForm.addEventListener('submit', async event => {
     event.preventDefault();

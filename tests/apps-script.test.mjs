@@ -128,6 +128,11 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
     token: root.data.token,
     body: { username, password: 'unit-user-password', role, unit_id: unitId }
   });
+  const listedUsers = context.portalApi({
+    path: '/users', method: 'GET', token: root.data.token
+  });
+  assert.equal(listedUsers.status, 200);
+  assert.equal(Object.hasOwn(listedUsers.data.users[0], 'password_hash'), false);
   assert.equal(addUser('admin-upt', 'admin', 'UPT-1').status, 201);
   assert.equal(addUser('input-upt', 'input_only', 'UPT-1').status, 201);
   assert.equal(addUser('admin-other', 'admin', 'UPT-2').status, 201);
@@ -167,6 +172,73 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
   assert.equal(context.portalApi({
     path: `/records/${recordId}`, method: 'DELETE', token: admin.data.token
   }).status, 200);
+
+  const protectedRoot = context.portalApi({
+    path: `/users/${root.data.user.id}`, method: 'DELETE', token: root.data.token
+  });
+  assert.equal(protectedRoot.status, 403);
+  const adminUserEdit = context.portalApi({
+    path: `/users/${input.data.user.id}`,
+    method: 'PATCH',
+    token: admin.data.token,
+    body: { nama_lengkap: 'Tidak diizinkan', unit_id: 'UPT-1', role: 'admin', status: 'AKTIF' }
+  });
+  assert.equal(adminUserEdit.status, 403);
+
+  const editedInput = context.portalApi({
+    path: `/users/${input.data.user.id}`,
+    method: 'PATCH',
+    token: root.data.token,
+    body: {
+      nama_lengkap: 'Pengguna Diperbarui',
+      unit_id: 'UPT-2',
+      role: 'admin',
+      status: 'AKTIF',
+      password: 'new-unit-user-password'
+    }
+  });
+  assert.equal(editedInput.status, 200);
+  assert.equal(editedInput.data.user.unit_id, 'UPT-2');
+  assert.equal(editedInput.data.user.role, 'admin');
+  assert.equal(context.portalApi({
+    path: '/auth/session', method: 'GET', token: input.data.token
+  }).status, 401);
+  assert.equal(login('input-upt', 'unit-user-password').status, 401);
+  const resetLogin = login('input-upt', 'new-unit-user-password');
+  assert.equal(resetLogin.status, 200);
+  assert.equal(resetLogin.data.user.nama_lengkap, 'Pengguna Diperbarui');
+  assert.equal(resetLogin.data.user.unit_id, 'UPT-2');
+
+  assert.equal(context.portalApi({
+    path: `/users/${resetLogin.data.user.id}`, method: 'DELETE', token: admin.data.token
+  }).status, 403);
+  assert.equal(context.portalApi({
+    path: `/users/${resetLogin.data.user.id}`, method: 'DELETE', token: root.data.token
+  }).status, 200);
+  assert.equal(login('input-upt', 'new-unit-user-password').status, 401);
+  assert.equal(context.portalApi({
+    path: `/users/${root.data.user.id}`,
+    method: 'PATCH',
+    token: root.data.token,
+    body: { nama_lengkap: 'Changed Root', unit_id: 'UPT-1', role: 'admin', status: 'AKTIF' }
+  }).status, 403);
+
+  const disabledAdmin = context.portalApi({
+    path: `/users/${otherAdmin.data.user.id}`,
+    method: 'PATCH',
+    token: root.data.token,
+    body: {
+      nama_lengkap: 'Admin Nonaktif',
+      unit_id: 'UPT-2',
+      role: 'admin',
+      status: 'NONAKTIF'
+    }
+  });
+  assert.equal(disabledAdmin.status, 200);
+  assert.equal(context.portalApi({
+    path: '/auth/session', method: 'GET', token: otherAdmin.data.token
+  }).status, 401);
+  assert.equal(login('admin-other', 'unit-user-password').status, 401);
 
   const mismatchedHeaders = spreadsheet.getSheetByName('Sessions');
   mismatchedHeaders.rows[0][0] = 'wrong_header';
