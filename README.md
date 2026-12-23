@@ -1,11 +1,11 @@
 # Portal K3
 
-Portal K3 statis untuk mengelola dashboard, Alat Pelindung Diri (APD), Berita Acara (BA), pembukuan, dan user.
+Antarmuka Portal K3 dibuat baru dan mandiri, dengan halaman login pratinjau dan navigasi ke Dashboard, Alat Pelindung Diri (APD), Berita Acara (BA), Pembukuan, dan User.
 
 ## GitHub Pages
 
-Situs dipublikasikan dari branch `main` pada root repository:
+Deploy otomatis dijalankan melalui GitHub Actions saat perubahan masuk ke branch `main`.
 
 https://hssepln.github.io/portal-k3/
 
-Login menggunakan backend Google Apps Script yang dikonfigurasi di `assets/js/login.js` dan `app.js`. Backend tersebut harus tetap aktif agar autentikasi dan data aplikasi berfungsi.
+**Catatan:** Ini adalah prototipe frontend statis. Form login hanya mendemonstrasikan alur antarmuka dan tidak memvalidasi identitas pengguna. Modul belum terhubung ke backend atau menyimpan data operasional.
