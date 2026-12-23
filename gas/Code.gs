@@ -118,11 +118,12 @@ function portalApi(request) {
   spreadsheetCache = null;
   try {
     if (!request || typeof request !== 'object') throw apiError_('Permintaan tidak valid.', 400);
-    assertConfigured_();
     const method = String(request.method || 'GET').toUpperCase();
     const path = String(request.path || '').split('?')[0];
     const body = request.body && typeof request.body === 'object' ? request.body : {};
 
+    if (path === '/diagnostics' && method === 'GET') return diagnosePortal_(request.token);
+    assertConfigured_();
     if (path === '/auth/login' && method === 'POST') return login_(body);
     if (path === '/auth/session' && method === 'GET') {
       const user = authenticate_(request.token);
@@ -140,9 +141,63 @@ function portalApi(request) {
     throw apiError_('Endpoint tidak ditemukan.', 404);
   } catch (error) {
     const status = error.status || 500;
-    if (status === 500) console.error('Portal API failed:', error);
+    Logger.log(JSON.stringify({
+      event: 'portal_api_error',
+      status,
+      message: String(error.message || 'Unknown error'),
+      stack: status === 500 ? String(error.stack || '') : undefined
+    }));
     return { status, error: status >= 500 ? 'Terjadi kesalahan server.' : error.message };
   }
+}
+
+function diagnosePortal_(token) {
+  const actor = authenticate_(token);
+  if (actor.role !== 'root') throw apiError_('Akses ditolak.', 403);
+  const diagnostic = {
+    spreadsheetAccessible: true,
+    bootstrapPasswordConfigured: Boolean(PropertiesService.getScriptProperties().getProperty('ROOT_BOOTSTRAP_PASSWORD')),
+    authPepperConfigured: Boolean(PropertiesService.getScriptProperties().getProperty('PORTAL_AUTH_PEPPER')),
+    sheets: {},
+    userCount: null,
+    rootAccount: 'belum dibuat',
+    units: []
+  };
+  for (const name of Object.keys(SHEET_HEADERS)) {
+    try {
+      const sheet = getSheet_(name);
+      const headers = sheet.getRange(1, 1, 1, SHEET_HEADERS[name].length).getDisplayValues()[0];
+      const mismatches = SHEET_HEADERS[name].filter((header, index) => headers[index] !== header);
+      diagnostic.sheets[name] = mismatches.length ? `Header tidak cocok: ${mismatches.join(', ')}` : 'OK';
+    } catch (error) {
+      diagnostic.sheets[name] = String(error.message || 'Tab tidak dapat dibaca');
+    }
+  }
+  if (diagnostic.sheets.Users === 'OK') {
+    const users = readRows_('Users');
+    diagnostic.userCount = users.length;
+    const root = users.find(user => String(user.username).toLowerCase() === 'root');
+    if (root) {
+      diagnostic.rootAccount = root.password_hash && root.password_salt &&
+        Number(root.password_iterations) === PORTAL.passwordIterations
+        ? 'Format hash OK'
+        : 'Format password tidak cocok; reset akun melalui administrator';
+    }
+  }
+  if (diagnostic.sheets.Units === 'OK') {
+    try {
+      diagnostic.units = activeUnits_().map(unit => ({
+        unit_id: unit.unit_id,
+        unit_level: unit.unit_level,
+        nama_unit: unit.nama_unit,
+        status: 'AKTIF'
+      }));
+    } catch (error) {
+      diagnostic.sheets.Units = String(error.message || 'Data unit tidak valid');
+    }
+  }
+  Logger.log(JSON.stringify({ event: 'portal_diagnostics', diagnostic }));
+  return success_(diagnostic);
 }
 
 function login_(body) {

@@ -164,6 +164,11 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
 
   const mismatchedHeaders = spreadsheet.getSheetByName('Sessions');
   mismatchedHeaders.rows[0][0] = 'wrong_header';
+  const diagnosticAfterMismatch = context.portalApi({
+    path: '/diagnostics', method: 'GET', token: root.data.token
+  });
+  assert.equal(diagnosticAfterMismatch.status, 200);
+  assert.match(diagnosticAfterMismatch.data.sheets.Sessions, /Header tidak cocok/);
   assert.equal(context.portalApi({
     path: '/auth/session', method: 'GET', token: root.data.token
   }).status, 503);

@@ -122,7 +122,16 @@ async function renderApp() {
       return;
     }
     pageMessage = error.message;
-    pageContent = '<section class="module-placeholder"><h2>Data tidak dapat dimuat</h2><p>Periksa koneksi backend, lalu muat ulang halaman.</p></section>';
+    let diagnosticHtml = '';
+    if (activePage === 'user' && currentUser.role === 'root') {
+      try {
+        const diagnostic = await api('/diagnostics');
+        diagnosticHtml = `<div class="diagnostic-list">${Object.entries(diagnostic.sheets || {}).map(([sheet, status]) => `<div><strong>${escapeHtml(sheet)}</strong><span>${escapeHtml(status)}</span></div>`).join('')}<div><strong>Akun</strong><span>${escapeHtml(diagnostic.rootAccount)} · ${diagnostic.userCount ?? 0} pengguna</span></div><div><strong>Unit aktif</strong><span>${diagnostic.units?.length ?? 0}</span></div></div>`;
+      } catch (diagnosticError) {
+        diagnosticHtml = `<p class="diagnostic-error">${escapeHtml(diagnosticError.message)}</p>`;
+      }
+    }
+    pageContent = `<section class="module-placeholder"><h2>Data tidak dapat dimuat</h2><p>${escapeHtml(error.message)}. Periksa diagnostik backend di bawah.</p>${diagnosticHtml}</section>`;
   }
   app.innerHTML = `
     <div class="workspace">
