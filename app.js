@@ -1,17 +1,42 @@
-const SESSION_KEY = 'portal-k3-preview-session';
+const SESSION_KEY = 'portal-k3-access-token';
+const API_URL = window.PORTAL_API_URL || '';
 
 const menuItems = [
-  { id: 'dashboard', label: 'Dashboard', icon: '◫', subtitle: 'Ringkasan aktivitas K3' },
-  { id: 'apd', label: 'Alat Pelindung Diri (APD)', icon: '⬡', subtitle: 'Inventaris dan pemeriksaan APD' },
-  { id: 'ba', label: 'Berita Acara (BA)', icon: '▤', subtitle: 'Dokumen dan arsip kegiatan' },
-  { id: 'pembukuan', label: 'Pembukuan', icon: '▧', subtitle: 'Catatan administrasi dan biaya' },
-  { id: 'user', label: 'User', icon: '♙', subtitle: 'Pengguna dan akses portal' }
+  { id: 'dashboard', label: 'Dashboard', icon: '◫' },
+  { id: 'apd', label: 'Alat Pelindung Diri (APD)', icon: '⬡' },
+  { id: 'ba', label: 'Berita Acara (BA)', icon: '▤' },
+  { id: 'pembukuan', label: 'Pembukuan', icon: '▧' },
+  { id: 'user', label: 'User', icon: '♙' }
 ];
-
+const orgLevels = ['PLN Pusat', 'Unit Induk', 'Unit Pelaksana', 'Unit Layanan', 'Gardu Induk', 'Lainnya'];
 const app = document.querySelector('#app');
 let activePage = 'dashboard';
+let currentUser = null;
+let pageMessage = '';
 
-function renderLogin() {
+async function api(path, options = {}) {
+  if (!API_URL) throw new Error('Backend belum dikonfigurasi. Admin perlu memasang alamat API Portal K3.');
+  const token = sessionStorage.getItem(SESSION_KEY);
+  const headers = new Headers(options.headers || {});
+  headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(`${API_URL.replace(/\/$/, '')}/api${path}`, {
+    ...options,
+    headers,
+    mode: 'cors'
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) {
+      sessionStorage.removeItem(SESSION_KEY);
+      currentUser = null;
+    }
+    throw new Error(result.error || 'Permintaan gagal. Silakan coba kembali.');
+  }
+  return result;
+}
+
+function renderLogin(error = '') {
   document.title = 'Portal K3 — Masuk';
   app.innerHTML = `
     <section class="login-layout">
@@ -22,30 +47,28 @@ function renderLogin() {
           <h1>Keselamatan dimulai dari <em>kepedulian.</em></h1>
           <p class="story-description">Satu ruang kerja untuk memantau perlindungan, dokumentasi, dan administrasi keselamatan kerja.</p>
         </div>
-        <div class="story-bottom"><span class="status-pulse"></span> PORTAL KESELAMATAN KERJA <span>•</span> VERSI PRATINJAU</div>
+        <div class="story-bottom"><span class="status-pulse"></span> PORTAL KESELAMATAN KERJA <span>•</span> AKSES TERKENDALI</div>
         <div class="story-orbit orbit-one"></div><div class="story-orbit orbit-two"></div>
       </div>
       <div class="login-panel">
         <div class="login-content">
           <div class="brand brand-dark"><span class="brand-mark">K3</span><span>PORTAL<span class="brand-dot">.</span></span></div>
-          <p class="eyebrow">SELAMAT DATANG KEMBALI</p>
+          <p class="eyebrow">SELAMAT DATANG</p>
           <h2>Masuk ke portal</h2>
-          <p class="login-intro">Gunakan akun Anda untuk melanjutkan ke dashboard.</p>
+          <p class="login-intro">Gunakan akun yang telah dibuat administrator.</p>
           <form id="login-form">
             <label for="username">Nama pengguna</label>
             <div class="input-wrap"><span aria-hidden="true">♙</span><input id="username" name="username" type="text" placeholder="Masukkan nama pengguna" autocomplete="username" required></div>
             <label for="password">Kata sandi</label>
             <div class="input-wrap"><span aria-hidden="true">⌑</span><input id="password" name="password" type="password" placeholder="Masukkan kata sandi" autocomplete="current-password" required><button class="show-password" type="button" aria-label="Tampilkan kata sandi">Lihat</button></div>
-            <p id="login-error" class="login-error" role="alert"></p>
+            <p id="login-error" class="login-error" role="alert">${escapeHtml(error)}</p>
             <button class="button button-primary login-submit" type="submit">Masuk <span aria-hidden="true">→</span></button>
           </form>
-          <div class="preview-notice"><span>i</span><p><strong>Mode pratinjau.</strong> Form ini menampilkan prototipe antarmuka dan belum memvalidasi akun ke server.</p></div>
-          <p class="login-foot">Portal K3 <span>•</span> Ruang kerja keselamatan</p>
+          <p class="login-foot">Belum memiliki akun? Hubungi administrator Portal K3.</p>
         </div>
       </div>
     </section>
   `;
-
   const form = document.querySelector('#login-form');
   const password = document.querySelector('#password');
   document.querySelector('.show-password').addEventListener('click', event => {
@@ -53,39 +76,62 @@ function renderLogin() {
     password.type = show ? 'text' : 'password';
     event.currentTarget.textContent = show ? 'Sembunyi' : 'Lihat';
   });
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
-    const username = document.querySelector('#username').value.trim();
-    if (!username || !password.value) {
-      document.querySelector('#login-error').textContent = 'Nama pengguna dan kata sandi wajib diisi.';
-      return;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    button.textContent = 'Memeriksa...';
+    try {
+      const result = await api('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: document.querySelector('#username').value.trim(),
+          password: password.value
+        })
+      });
+      sessionStorage.setItem(SESSION_KEY, result.token);
+      currentUser = result.user;
+      activePage = 'dashboard';
+      pageMessage = '';
+      renderApp();
+    } catch (loginError) {
+      renderLogin(loginError.message);
     }
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username }));
-    renderApp();
   });
 }
 
-function renderApp() {
-  const session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-  if (!session) {
+async function renderApp() {
+  if (!currentUser) {
     renderLogin();
     return;
   }
   const active = menuItems.find(item => item.id === activePage) || menuItems[0];
   document.title = `${active.label} — Portal K3`;
+  const isRoot = currentUser.role === 'root';
+  let pageContent;
+  try {
+    pageContent = await renderPage(active);
+  } catch (error) {
+    if (!currentUser) {
+      renderLogin('Sesi login berakhir. Silakan masuk kembali.');
+      return;
+    }
+    pageMessage = error.message;
+    pageContent = '<section class="module-placeholder"><h2>Data tidak dapat dimuat</h2><p>Periksa koneksi backend, lalu muat ulang halaman.</p></section>';
+  }
   app.innerHTML = `
     <div class="workspace">
       <aside class="sidebar" id="sidebar">
-        <a class="brand brand-light sidebar-brand" href="#" aria-label="Portal K3 beranda"><span class="brand-mark">K3</span><span>PORTAL<span class="brand-dot">.</span></span></a>
+        <a class="brand brand-light sidebar-brand" href="#" aria-label="Portal K3 dashboard"><span class="brand-mark">K3</span><span>PORTAL<span class="brand-dot">.</span></span></a>
         <div class="sidebar-caption">RUANG KERJA</div>
         <nav class="main-nav" aria-label="Menu utama">
           ${menuItems.map(item => `<button class="nav-item ${item.id === activePage ? 'is-active' : ''}" type="button" data-page="${item.id}"><span class="nav-icon">${item.icon}</span><span>${item.label}</span>${item.id === activePage ? '<span class="active-indicator"></span>' : ''}</button>`).join('')}
         </nav>
         <div class="sidebar-bottom">
-          <div class="help-card"><span class="help-icon">✳</span><strong>Butuh bantuan?</strong><p>Hubungi administrator portal untuk bantuan akses.</p></div>
+          <div class="help-card"><span class="help-icon">✳</span><strong>${currentUser.role === 'input_only' ? 'Akses input' : 'Akses admin'}</strong><p>${currentUser.role === 'input_only' ? 'Anda dapat menambahkan data pada unit Anda.' : 'Anda dapat mengelola data pada unit Anda.'}</p></div>
           <div class="profile">
-            <div class="avatar">${escapeHtml(session.username.slice(0, 1).toUpperCase())}</div>
-            <div class="profile-text"><strong>${escapeHtml(session.username)}</strong><span>Pengguna portal</span></div>
+            <div class="avatar">${escapeHtml(currentUser.username.slice(0, 1).toUpperCase())}</div>
+            <div class="profile-text"><strong>${escapeHtml(currentUser.username)}</strong><span>${escapeHtml(currentUser.org_level)} · ${currentUser.role === 'root' ? 'ROOT' : currentUser.role === 'admin' ? 'ADMIN' : 'USER'}</span></div>
             <button class="logout-button" id="logout" type="button" aria-label="Keluar">↗</button>
           </div>
         </div>
@@ -94,54 +140,192 @@ function renderApp() {
         <header class="topbar">
           <button type="button" class="mobile-menu" id="mobile-menu" aria-label="Buka menu">☰</button>
           <div class="breadcrumb">Portal K3 <span>/</span> <strong>${active.label}</strong></div>
-          <div class="topbar-right"><span class="preview-pill"><i></i> PRATINJAU</span><span class="topbar-date">${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date())}</span><span class="top-avatar">${escapeHtml(session.username.slice(0, 1).toUpperCase())}</span></div>
+          <div class="topbar-right"><span class="access-pill"><i></i> ${isRoot ? 'ROOT' : currentUser.role === 'admin' ? 'ADMIN' : 'INPUT-ONLY'}</span><span class="topbar-date">${escapeHtml(currentUser.org_unit)}</span><span class="top-avatar">${escapeHtml(currentUser.username.slice(0, 1).toUpperCase())}</span></div>
         </header>
-        <main class="page-content">${renderPage(active)}</main>
-        <footer class="page-footer"><span>PORTAL K3</span><span>Ruang kerja keselamatan</span></footer>
+        <main class="page-content">${pageMessage ? `<div class="page-message" role="alert">${escapeHtml(pageMessage)}</div>` : ''}${pageContent}</main>
+        <footer class="page-footer"><span>PORTAL K3</span><span>${escapeHtml(currentUser.org_level)} · ${escapeHtml(currentUser.org_unit)}</span></footer>
       </div>
       <button class="sidebar-backdrop" id="sidebar-backdrop" aria-label="Tutup menu"></button>
     </div>
   `;
   document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => {
     activePage = button.dataset.page;
+    pageMessage = '';
     renderApp();
   }));
-  document.querySelector('#logout').addEventListener('click', () => {
-    sessionStorage.removeItem(SESSION_KEY);
-    activePage = 'dashboard';
-    renderLogin();
-  });
+  document.querySelector('#logout').addEventListener('click', logout);
   const toggleMenu = () => {
     document.querySelector('#sidebar').classList.toggle('sidebar-open');
     document.querySelector('#sidebar-backdrop').classList.toggle('backdrop-visible');
   };
   document.querySelector('#mobile-menu').addEventListener('click', toggleMenu);
   document.querySelector('#sidebar-backdrop').addEventListener('click', toggleMenu);
+  bindPageActions();
 }
 
-function renderPage(item) {
+async function renderPage(item) {
   if (item.id === 'dashboard') {
     return `
-      <div class="welcome-row"><div><p class="eyebrow">RINGKASAN PORTAL</p><h1>Dashboard</h1><p class="page-lead">Pantau informasi keselamatan kerja Anda dalam satu tampilan.</p></div><div class="date-chip"><span>HARI INI</span><strong>${new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date())}</strong></div></div>
+      <div class="welcome-row"><div><p class="eyebrow">RINGKASAN PORTAL</p><h1>Dashboard</h1><p class="page-lead">Pantau informasi keselamatan kerja pada unit ${escapeHtml(currentUser.org_unit)}.</p></div><div class="date-chip"><span>HARI INI</span><strong>${new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date())}</strong></div></div>
       <section class="welcome-banner"><div class="banner-text"><span class="banner-tag">KESELAMATAN ADALAH PRIORITAS</span><h2>Kerja aman, pulang nyaman.</h2><p>Pastikan perlengkapan dan prosedur keselamatan selalu siap sebelum memulai pekerjaan.</p></div><div class="banner-art" aria-hidden="true"><div class="art-circle"><span>✓</span></div><i class="art-spark spark-one">✳</i><i class="art-spark spark-two">✳</i></div></section>
       <div class="section-heading"><div><h2>Menu utama</h2><p>Pilih modul untuk mulai bekerja.</p></div><span class="section-count">05 MODUL</span></div>
-      <section class="module-grid">${menuItems.slice(1).map((menu, index) => `<button class="module-card" type="button" data-page="${menu.id}"><span class="module-icon module-${menu.id}">${menu.icon}</span><span class="module-number">0${index + 1}</span><strong>${menu.label}</strong><p>${menu.subtitle}</p><span class="module-link">Buka modul <b>↗</b></span></button>`).join('')}</section>
-      <div class="preview-banner"><span>i</span><p>Anda sedang melihat <strong>pratinjau antarmuka</strong>. Data modul dan autentikasi belum terhubung ke server.</p></div>
+      <section class="module-grid">${menuItems.slice(1).map((menu, index) => `<button class="module-card" type="button" data-page="${menu.id}"><span class="module-icon module-${menu.id}">${menu.icon}</span><span class="module-number">0${index + 1}</span><strong>${menu.label}</strong><p>${menu.id === 'user' ? 'Kelola akun dan akses pengguna' : menu.subtitle}</p><span class="module-link">Buka modul <b>↗</b></span></button>`).join('')}</section>
     `;
   }
-  const pageContent = {
-    apd: { overline: 'PERLENGKAPAN KESELAMATAN', title: 'Alat Pelindung Diri', description: 'Kelola inventaris dan pemeriksaan perlengkapan keselamatan.', icon: '⬡', cards: ['Daftar inventaris APD', 'Pemeriksaan berkala', 'Status kondisi alat'] },
-    ba: { overline: 'DOKUMENTASI KEGIATAN', title: 'Berita Acara', description: 'Buat dan telusuri dokumentasi kegiatan keselamatan kerja.', icon: '▤', cards: ['Buat berita acara', 'Arsip dokumen', 'Riwayat kegiatan'] },
-    pembukuan: { overline: 'ADMINISTRASI', title: 'Pembukuan', description: 'Pantau catatan administrasi dan pengeluaran terkait K3.', icon: '▧', cards: ['Ringkasan pembukuan', 'Catatan transaksi', 'Laporan administrasi'] },
-    user: { overline: 'PENGELOLAAN AKSES', title: 'User', description: 'Kelola daftar pengguna dan informasi akses portal.', icon: '♙', cards: ['Daftar pengguna', 'Peran dan akses', 'Aktivitas akun'] }
-  }[item.id];
-  return `<div class="welcome-row"><div><p class="eyebrow">${pageContent.overline}</p><h1>${pageContent.title}</h1><p class="page-lead">${pageContent.description}</p></div><span class="page-icon">${pageContent.icon}</span></div><section class="module-placeholder"><span class="placeholder-icon">${pageContent.icon}</span><h2>${pageContent.title}</h2><p>Ruang modul ini siap dikembangkan. Konten dan data operasional belum terhubung.</p><div class="placeholder-list">${pageContent.cards.map((text, index) => `<div><span>0${index + 1}</span><strong>${text}</strong><span>Segera tersedia</span></div>`).join('')}</div><button class="button button-secondary" type="button" data-page="dashboard">← Kembali ke dashboard</button></section>`;
+  if (item.id === 'user') return renderUsers();
+  return renderRecords(item.id);
+}
+
+async function renderUsers() {
+  const passwordForm = `<form class="form-card password-card" id="change-password-form"><h2>Ubah kata sandi</h2><p>Gunakan minimal 12 karakter untuk melindungi akun.</p><label for="current-password">Kata sandi saat ini</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required><label for="new-password">Kata sandi baru</label><input id="new-password" name="new_password" type="password" minlength="12" autocomplete="new-password" required><button class="button button-secondary" type="submit">Perbarui kata sandi</button></form>`;
+  if (currentUser.role !== 'root') {
+    return `<div class="welcome-row"><div><p class="eyebrow">PENGELOLAAN AKSES</p><h1>User</h1><p class="page-lead">Akun dan hak akses Anda.</p></div><span class="page-icon">♙</span></div><section class="user-layout"><section class="form-card"><h2>${escapeHtml(currentUser.username)}</h2><p>Pengelolaan akun hanya dapat dilakukan oleh ROOT.</p><div class="placeholder-list"><div><span>01</span><strong>Tingkatan</strong><span>${escapeHtml(currentUser.org_level)}</span></div><div><span>02</span><strong>Unit</strong><span>${escapeHtml(currentUser.org_unit)}</span></div><div><span>03</span><strong>Hak akses</strong><span>${currentUser.role === 'admin' ? 'Admin unit' : 'Input-only'}</span></div></div></section>${passwordForm}</section>`;
+  }
+  const result = await api('/users');
+  return `
+    <div class="welcome-row"><div><p class="eyebrow">PENGELOLAAN AKSES</p><h1>User</h1><p class="page-lead">Buat akun dan tetapkan unit serta hak akses.</p></div><span class="page-icon">♙</span></div>
+    <section class="user-layout">
+      <form class="form-card" id="create-user-form">
+        <h2>Buat pengguna baru</h2><p>Akun baru hanya dapat dibuat oleh ROOT.</p>
+        <label for="new-username">Nama pengguna</label><input id="new-username" name="username" minlength="3" maxlength="40" autocomplete="off" required>
+        <label for="new-password">Kata sandi sementara</label><input id="new-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
+        <label for="org-level">Tingkatan unit</label><select id="org-level" name="org_level" required>${orgLevels.map(level => `<option>${level}</option>`).join('')}</select>
+        <label for="org-unit">Nama unit</label><input id="org-unit" name="org_unit" maxlength="100" placeholder="Contoh: Unit Induk Jawa Timur" required>
+        <label for="user-role">Hak akses</label><select id="user-role" name="role"><option value="input_only">User biasa — hanya input</option><option value="admin">Admin unit — CRUD</option></select>
+        <button class="button button-primary" type="submit">Buat akun <span>→</span></button>
+      </form>
+      <section class="form-card users-card"><div class="users-heading"><div><h2>Daftar pengguna</h2><p>${result.users.length} akun terdaftar</p></div></div>
+        <div class="user-table-wrap"><table><thead><tr><th>Username</th><th>Tingkatan / unit</th><th>Akses</th><th>Status</th></tr></thead><tbody>${result.users.map(user => `<tr><td><strong>${escapeHtml(user.username)}</strong>${user.role === 'root' ? '<span class="root-badge">ROOT</span>' : ''}</td><td>${escapeHtml(user.org_level)}<small>${escapeHtml(user.org_unit)}</small></td><td>${user.role === 'root' ? 'Super admin' : user.role === 'admin' ? 'Admin unit' : 'Input-only'}</td><td><span class="enabled-status">Aktif</span></td></tr>`).join('')}</tbody></table></div>
+        <div class="role-explainer"><strong>Hak akses unit</strong><p><b>Admin unit</b> dapat menambah, mengubah, dan menghapus data pada unitnya. <b>User biasa</b> hanya dapat menambah data. ROOT mengelola semua unit dan pengguna.</p></div>
+      </section>
+    </section>
+    ${passwordForm}
+  `;
+}
+
+async function renderRecords(module) {
+  const info = {
+    apd: { overline: 'PERLENGKAPAN KESELAMATAN', title: 'Alat Pelindung Diri (APD)', subtitle: 'Catatan inventaris dan pemeriksaan APD.', icon: '⬡' },
+    ba: { overline: 'DOKUMENTASI KEGIATAN', title: 'Berita Acara (BA)', subtitle: 'Dokumen dan arsip kegiatan keselamatan kerja.', icon: '▤' },
+    pembukuan: { overline: 'ADMINISTRASI', title: 'Pembukuan', subtitle: 'Catatan administrasi dan biaya terkait K3.', icon: '▧' }
+  }[module];
+  const result = await api(`/records?module=${encodeURIComponent(module)}`);
+  const canManage = currentUser.role === 'root' || currentUser.role === 'admin';
+  return `
+    <div class="welcome-row"><div><p class="eyebrow">${info.overline}</p><h1>${info.title}</h1><p class="page-lead">${info.subtitle}</p></div><span class="page-icon">${info.icon}</span></div>
+    <section class="record-layout">
+      <form class="form-card record-form" id="create-record-form"><h2>Tambah catatan</h2><p>${canManage ? 'Anda dapat mengelola semua catatan unit ini.' : 'Akun input-only hanya dapat menambahkan catatan.'}</p>
+        <label for="record-title">Judul</label><input id="record-title" name="title" maxlength="120" required>
+        <label for="record-details">Keterangan</label><textarea id="record-details" name="details" maxlength="4000" rows="4" required></textarea>
+        <button class="button button-primary" type="submit">Simpan catatan <span>→</span></button>
+      </form>
+      <section class="form-card record-list"><div class="users-heading"><div><h2>Catatan unit</h2><p>${result.records.length} catatan</p></div></div>
+        ${result.records.length ? result.records.map(record => `<article class="record-item"><div class="record-item-head"><strong>${escapeHtml(record.title)}</strong><span>${escapeHtml(new Date(record.created_at).toLocaleDateString('id-ID'))}</span></div><p>${escapeHtml(record.details)}</p>${canManage ? `<div class="record-actions"><button type="button" data-edit-record="${record.id}">Ubah</button><button type="button" data-delete-record="${record.id}">Hapus</button></div>` : ''}</article>`).join('') : '<div class="empty-state">Belum ada catatan pada unit ini.</div>'}
+      </section>
+    </section>
+  `;
+}
+
+function bindPageActions() {
+  const passwordForm = document.querySelector('#change-password-form');
+  if (passwordForm) passwordForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(passwordForm));
+    try {
+      await api('/auth/password', { method: 'POST', body: JSON.stringify(values) });
+      pageMessage = 'Kata sandi berhasil diperbarui. Sesi lain telah dikeluarkan.';
+    } catch (error) {
+      pageMessage = error.message;
+    }
+    renderApp();
+  });
+  const userForm = document.querySelector('#create-user-form');
+  if (userForm) userForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(userForm));
+    try {
+      await api('/users', { method: 'POST', body: JSON.stringify(values) });
+      pageMessage = 'Akun pengguna berhasil dibuat.';
+      renderApp();
+    } catch (error) {
+      pageMessage = error.message;
+      renderApp();
+    }
+  });
+  const recordForm = document.querySelector('#create-record-form');
+  if (recordForm) recordForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(recordForm));
+    try {
+      await api('/records', {
+        method: 'POST',
+        body: JSON.stringify({ ...values, module: activePage })
+      });
+      pageMessage = 'Catatan berhasil disimpan.';
+      renderApp();
+    } catch (error) {
+      pageMessage = error.message;
+      renderApp();
+    }
+  });
+  document.querySelectorAll('[data-delete-record]').forEach(button => button.addEventListener('click', async () => {
+    if (!window.confirm('Hapus catatan ini?')) return;
+    try {
+      await api(`/records/${encodeURIComponent(button.dataset.deleteRecord)}`, { method: 'DELETE' });
+      pageMessage = 'Catatan berhasil dihapus.';
+    } catch (error) {
+      pageMessage = error.message;
+    }
+    renderApp();
+  }));
+  document.querySelectorAll('[data-edit-record]').forEach(button => button.addEventListener('click', async () => {
+    const title = window.prompt('Judul baru:');
+    if (title === null) return;
+    const details = window.prompt('Keterangan baru:');
+    if (details === null) return;
+    try {
+      await api(`/records/${encodeURIComponent(button.dataset.editRecord)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title, details })
+      });
+      pageMessage = 'Catatan berhasil diperbarui.';
+    } catch (error) {
+      pageMessage = error.message;
+    }
+    renderApp();
+  }));
+}
+
+async function logout() {
+  try {
+    await api('/auth/logout', { method: 'POST', body: '{}' });
+  } catch {
+    // The local session is removed even if the network is unavailable.
+  }
+  sessionStorage.removeItem(SESSION_KEY);
+  currentUser = null;
+  activePage = 'dashboard';
+  pageMessage = '';
+  renderLogin();
 }
 
 function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, character => ({
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[character]);
 }
 
-renderApp();
+async function start() {
+  const token = sessionStorage.getItem(SESSION_KEY);
+  if (!token) return renderLogin();
+  try {
+    const result = await api('/auth/session');
+    currentUser = result.user;
+    renderApp();
+  } catch {
+    sessionStorage.removeItem(SESSION_KEY);
+    renderLogin();
+  }
+}
+
+start();
