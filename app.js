@@ -198,6 +198,7 @@ async function renderUsers() {
   const result = await api('/users');
   return `
     <div class="welcome-row"><div><p class="eyebrow">PENGELOLAAN AKSES</p><h1>User</h1><p class="page-lead">Buat akun dan tetapkan unit serta hak akses.</p></div><span class="page-icon">♙</span></div>
+    <section class="form-card import-units-card"><div><h2>Impor unit dari MasterGI</h2><p>Pastikan tab <b>MasterGI</b> berisi header NO, UIT, UPT, ULTG, Nama_GI dan semua datanya.</p></div><button class="button button-secondary" id="import-master-gi" type="button">Impor unit</button></section>
     <section class="user-layout">
       <form class="form-card" id="create-user-form">
         <h2>Buat pengguna baru</h2><p>Akun baru hanya dapat dibuat oleh ROOT.</p>
@@ -313,6 +314,17 @@ function bindPageActions() {
       pageMessage = error.message;
       renderApp();
     }
+  });
+  document.querySelector('#import-master-gi')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const result = await api('/units/import-master', { method: 'POST', body: '{}' });
+      pageMessage = result.message;
+    } catch (error) {
+      pageMessage = error.message;
+    }
+    renderApp();
   });
   document.querySelectorAll('[data-delete-user]').forEach(button => button.addEventListener('click', async () => {
     const row = button.closest('tr');

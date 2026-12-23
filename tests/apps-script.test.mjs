@@ -42,6 +42,11 @@ class MockSheet {
   getName() { return this.name; }
   getLastRow() { return this.rows.length; }
   getRange(...args) { return new MockRange(this, ...args); }
+  getDataRange() {
+    const rowCount = Math.max(this.rows.length, 1);
+    const columnCount = Math.max(...this.rows.map(row => row.length), 1);
+    return new MockRange(this, 1, 1, rowCount, columnCount);
+  }
   setFrozenRows() {}
   deleteRow(row) { this.rows.splice(row - 1, 1); }
 }
@@ -67,7 +72,7 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
   const context = {
     console,
     Logger: { log: value => logs.push(value) },
-    SpreadsheetApp: { openById: () => spreadsheet },
+    SpreadsheetApp: { openById: () => spreadsheet, flush() {} },
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: key => properties.get(key) || null,
@@ -104,6 +109,13 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
   units.getRange(5, 1, 1, 7).setValues([
     ['UPT-3', 3, '', 'UIT-1', '', 'root', '2026-01-01']
   ]);
+  const master = spreadsheet.insertSheet('MasterGI');
+  master.getRange(1, 1, 4, 5).setValues([
+    ['NO', 'UIT', 'UPT', 'ULTG', 'Nama_GI'],
+    ['1', 'JBM', 'MADIUN', 'ULTG Madiun', 'GI 70kV Magetan'],
+    ['2', 'JBM', 'SURABAYA', 'ULTG Surabaya Utara', 'GIS 150kV Ngagel'],
+    ['3', 'JBM', 'MADIUN', 'ULTG Madiun', 'GI 150kV Ngawi']
+  ]);
   const diagnostic = JSON.parse(context.diagnosePortal());
   assert.equal(diagnostic.spreadsheetAccessible, true);
   assert.equal(diagnostic.bootstrapPasswordConfigured, true);
@@ -121,6 +133,23 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
   assert.equal(root.status, 200);
   assert.equal(root.data.user.role, 'root');
   assert.equal(spreadsheet.getSheetByName('Users').getLastRow(), 2);
+  const importResult = context.portalApi({
+    path: '/units/import-master', method: 'POST', token: root.data.token
+  });
+  assert.equal(importResult.status, 200);
+  assert.match(importResult.data.message, /3 Gardu Induk/);
+  const unitRows = spreadsheet.getSheetByName('Units').rows.slice(1);
+  const importedUnits = unitRows.filter(row => String(row[0]).startsWith('UIT-JBM'));
+  assert.equal(importedUnits.length, 8);
+  assert.ok(importedUnits.some(row => row[0] === 'UIT-JBM' && row[1] === 'Unit Induk'));
+  assert.ok(importedUnits.some(row => row[1] === 'Unit Pelaksana' && row[2] === 'UPT MADIUN'));
+  assert.ok(importedUnits.some(row => row[1] === 'Unit Layanan' && row[2] === 'ULTG Surabaya Utara'));
+  assert.ok(importedUnits.some(row => row[1] === 'Gardu Induk' && row[2] === 'GI 150kV Ngawi'));
+  const repeatedImport = context.portalApi({
+    path: '/units/import-master', method: 'POST', token: root.data.token
+  });
+  assert.equal(repeatedImport.data.message, importResult.data.message);
+  assert.equal(spreadsheet.getSheetByName('Units').getLastRow(), 14);
 
   const addUser = (username, role, unitId) => context.portalApi({
     path: '/users',
@@ -147,6 +176,9 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
   assert.equal(context.portalApi({
     path: '/users', method: 'POST', token: admin.data.token,
     body: { username: 'admin-created', password: 'unit-user-password', role: 'admin', unit_id: 'UPT-1' }
+  }).status, 403);
+  assert.equal(context.portalApi({
+    path: '/units/import-master', method: 'POST', token: admin.data.token
   }).status, 403);
 
   const created = context.portalApi({

@@ -59,6 +59,95 @@ function setupPortal() {
   return 'Struktur Portal K3 sudah siap. Tab data tetap kosong sampai digunakan aplikasi.';
 }
 
+function importUnitsFromMasterGI_(actor) {
+  spreadsheetCache = null;
+  const spreadsheet = SpreadsheetApp.openById(PORTAL.spreadsheetId);
+  const source = spreadsheet.getSheetByName('MasterGI');
+  if (!source || source.getLastRow() < 2) {
+    throw new Error('Buat tab MasterGI dan paste tabel GI mulai dari A1 terlebih dahulu.');
+  }
+  const data = source.getDataRange().getDisplayValues();
+  const headers = data[0].map(value => String(value).trim().toLowerCase());
+  const column = name => headers.indexOf(name.toLowerCase());
+  const required = ['NO', 'UIT', 'UPT', 'ULTG', 'Nama_GI'];
+  const missing = required.filter(name => column(name) < 0);
+  if (missing.length) throw new Error(`Header MasterGI tidak lengkap: ${missing.join(', ')}.`);
+
+  const seenNumbers = new Set();
+  const rows = data.slice(1).map((values, index) => {
+    const rowNumber = index + 2;
+    const number = String(values[column('NO')] || '').trim();
+    const uit = String(values[column('UIT')] || '').trim();
+    const upt = String(values[column('UPT')] || '').trim();
+    const ultg = String(values[column('ULTG')] || '').trim();
+    const giName = String(values[column('Nama_GI')] || '').trim();
+    if (![number, uit, upt, ultg, giName].some(Boolean)) return null;
+    if (!number || !/^[0-9]+$/.test(number)) throw new Error(`NO pada baris ${rowNumber} harus berupa angka.`);
+    if (seenNumbers.has(number)) throw new Error(`NO ${number} muncul lebih dari sekali di MasterGI.`);
+    if (!uit || !upt || !ultg || !giName) throw new Error(`Baris ${rowNumber} belum lengkap; isi UIT, UPT, ULTG, dan Nama_GI.`);
+    seenNumbers.add(number);
+    return { number, uit, upt, ultg, giName };
+  }).filter(Boolean);
+  if (!rows.length) throw new Error('Tidak ada baris unit GI yang dapat diimpor.');
+
+  const now = new Date().toISOString();
+  const units = new Map();
+  const addUnit = (id, level, name, parentId) => {
+    if (units.has(id)) return;
+    units.set(id, {
+      unit_id: id,
+      unit_level: level,
+      nama_unit: name,
+      parent_unit_id: parentId,
+      status: 'AKTIF',
+      created_by: 'root',
+      created_at: now
+    });
+  };
+  const parentId = name => slug_(name);
+  addUnit('PLN-PUSAT', 'PLN Pusat', 'PLN Pusat', '');
+  rows.forEach(row => {
+    const uitId = `UIT-${parentId(row.uit)}`;
+    const uptId = `${uitId}-UPT-${parentId(row.upt)}`;
+    const ultgId = `${uptId}-ULTG-${parentId(row.ultg)}`;
+    addUnit(uitId, 'Unit Induk', `UIT ${row.uit}`, 'PLN-PUSAT');
+    addUnit(uptId, 'Unit Pelaksana', `UPT ${row.upt}`, uitId);
+    addUnit(ultgId, 'Unit Layanan', row.ultg, uptId);
+    addUnit(`${ultgId}-GI-${row.number.padStart(3, '0')}`, 'Gardu Induk', row.giName, ultgId);
+  });
+
+  const unitRows = [...units.values()];
+  withLock_(() => {
+    const sheet = getSheet_('Units');
+    const existing = new Map(readRows_('Units').map(row => [String(row.unit_id), row]));
+    let inserted = 0;
+    let updated = 0;
+    unitRows.forEach(unit => {
+      const current = existing.get(unit.unit_id);
+      if (current) {
+        writeRow_('Units', current._row, { ...current, ...unit });
+        updated++;
+      } else {
+        appendRow_('Units', unit);
+        inserted++;
+      }
+    });
+    appendAudit_(actor, 'UNITS_IMPORT', 'Units', '', '', `${inserted} baru, ${updated} diperbarui`);
+    SpreadsheetApp.flush();
+  });
+
+  const result = `${unitRows.length} unit siap (${rows.length} Gardu Induk; ${unitRows.length - rows.length} unit induk). ${unitRows.length} baris diproses di tab Units.`;
+  Logger.log(JSON.stringify({ event: 'units_import', rowsRead: rows.length, unitsWritten: unitRows.length }));
+  return result;
+}
+
+function slug_(value) {
+  const slug = String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (!slug) throw new Error(`Nama unit tidak dapat dijadikan ID: ${value}`);
+  return slug;
+}
+
 function diagnosePortal() {
   const report = {
     spreadsheetAccessible: false,
@@ -137,6 +226,11 @@ function portalApi(request) {
     const userMatch = path.match(/^\/users\/([a-zA-Z0-9-]{1,80})$/);
     if (userMatch && method === 'PATCH') return updateUser_(request.token, userMatch[1], body);
     if (userMatch && method === 'DELETE') return deleteUser_(request.token, userMatch[1]);
+    if (path === '/units/import-master' && method === 'POST') {
+      const actor = authenticate_(request.token);
+      if (actor.role !== 'root') throw apiError_('Hanya ROOT yang dapat mengimpor daftar unit.', 403);
+      return success_({ message: importUnitsFromMasterGI_(actor) });
+    }
     if (path === '/records' && method === 'GET') return listRecords_(request.token, request.path);
     if (path === '/records' && method === 'POST') return createRecord_(request.token, body);
     const match = path.match(/^\/records\/([a-zA-Z0-9-]{1,80})$/);
