@@ -103,8 +103,9 @@ function diagnosePortal() {
     }
 
     if (report.sheets.Units === 'OK') {
-      report.activeUnitCount = readRows_('Units')
-        .filter(unit => String(unit.status).toUpperCase() === 'AKTIF').length;
+      const catalog = activeUnits_();
+      report.activeUnitCount = catalog.units.length;
+      report.unitWarnings = catalog.warnings;
     }
   } catch {
     report.spreadsheetAccessible = false;
@@ -186,12 +187,14 @@ function diagnosePortal_(token) {
   }
   if (diagnostic.sheets.Units === 'OK') {
     try {
-      diagnostic.units = activeUnits_().map(unit => ({
+      const catalog = activeUnits_();
+      diagnostic.units = catalog.units.map(unit => ({
         unit_id: unit.unit_id,
         unit_level: unit.unit_level,
         nama_unit: unit.nama_unit,
         status: 'AKTIF'
       }));
+      diagnostic.unitWarnings = catalog.warnings;
     } catch (error) {
       diagnostic.sheets.Units = String(error.message || 'Data unit tidak valid');
     }
@@ -306,9 +309,9 @@ function logout_(token) {
 function listUsers_(token) {
   const actor = authenticate_(token);
   if (actor.role !== 'root') throw apiError_('Akses ditolak.', 403);
-  const units = activeUnits_();
+  const catalog = activeUnits_();
   const users = readRows_('Users').map(row => publicUser_(row));
-  return success_({ users, units });
+  return success_({ users, units: catalog.units, unit_warnings: catalog.warnings });
 }
 
 function createUser_(token, body) {
@@ -322,8 +325,8 @@ function createUser_(token, body) {
   if (password.length < 8 || password.length > 256) throw apiError_('Password sementara harus memiliki 8–256 karakter.', 400);
   if (!['admin', 'input_only'].includes(role)) throw apiError_('Hak akses harus admin atau input-only.', 400);
 
-  const unit = activeUnits_().find(row => row.unit_id === unitId);
-  if (!unit || !PORTAL.levels.includes(unit.unit_level)) throw apiError_('Pilih unit aktif dengan tingkatan yang valid.', 400);
+  const unit = activeUnits_().units.find(row => row.unit_id === unitId);
+  if (!unit) throw apiError_('Pilih unit aktif yang lengkap dari daftar.', 400);
   const salt = randomHex_(16);
   const now = new Date().toISOString();
   const user = {
@@ -526,23 +529,40 @@ function publicUser_(user) {
 function activeUnits_() {
   const rows = readRows_('Units');
   const ids = new Set();
-  rows.forEach(row => {
+  const units = [];
+  const warnings = [];
+  rows.forEach((row, index) => {
     const id = String(row.unit_id || '').trim();
-    if (!id || ids.has(id)) throw apiError_('Tab Units memiliki unit_id kosong atau duplikat.', 503);
-    if (!PORTAL.levels.includes(String(row.unit_level))) {
-      throw apiError_(`Tingkatan unit ${id} tidak valid.`, 503);
+    const level = normalizeUnitLevel_(row.unit_level);
+    const name = String(row.nama_unit || '').trim();
+    if (!id && !level && !name) return;
+    if (!id || !level || !name) {
+      warnings.push(`Baris ${row._row || index + 2} dilewati: unit_id, unit_level, dan nama_unit harus diisi.`);
+      return;
     }
-    if (!String(row.nama_unit || '').trim()) throw apiError_(`Nama unit ${id} wajib diisi.`, 503);
+    if (ids.has(id)) {
+      warnings.push(`Baris ${row._row || index + 2} dilewati: unit_id ${id} duplikat.`);
+      return;
+    }
     ids.add(id);
-  });
-  return rows
-    .filter(row => String(row.status).toUpperCase() === 'AKTIF')
-    .map(row => ({
-      unit_id: String(row.unit_id),
-      unit_level: String(row.unit_level),
-      nama_unit: String(row.nama_unit),
+    const status = String(row.status || '').trim().toUpperCase();
+    if (status && !['AKTIF', 'ACTIVE'].includes(status)) return;
+    if (!status) warnings.push(`Baris ${row._row || index + 2}: status kosong, dianggap AKTIF.`);
+    units.push({
+      unit_id: id,
+      unit_level: level,
+      nama_unit: name,
       parent_unit_id: String(row.parent_unit_id || '')
-    }));
+    });
+  });
+  return { units, warnings };
+}
+
+function normalizeUnitLevel_(value) {
+  const level = String(value ?? '').trim();
+  const numeric = level.match(/^([1-6])(?:\.0+)?$/);
+  if (numeric) return PORTAL.levels[Number(numeric[1]) - 1];
+  return PORTAL.levels.find(name => name.toLowerCase() === level.toLowerCase()) || '';
 }
 
 function assertConfigured_() {

@@ -126,7 +126,7 @@ async function renderApp() {
     if (activePage === 'user' && currentUser.role === 'root') {
       try {
         const diagnostic = await api('/diagnostics');
-        diagnosticHtml = `<div class="diagnostic-list">${Object.entries(diagnostic.sheets || {}).map(([sheet, status]) => `<div><strong>${escapeHtml(sheet)}</strong><span>${escapeHtml(status)}</span></div>`).join('')}<div><strong>Akun</strong><span>${escapeHtml(diagnostic.rootAccount)} · ${diagnostic.userCount ?? 0} pengguna</span></div><div><strong>Unit aktif</strong><span>${diagnostic.units?.length ?? 0}</span></div></div>`;
+        diagnosticHtml = `<div class="diagnostic-list">${Object.entries(diagnostic.sheets || {}).map(([sheet, status]) => `<div><strong>${escapeHtml(sheet)}</strong><span>${escapeHtml(status)}</span></div>`).join('')}<div><strong>Akun</strong><span>${escapeHtml(diagnostic.rootAccount)} · ${diagnostic.userCount ?? 0} pengguna</span></div><div><strong>Unit aktif</strong><span>${diagnostic.units?.length ?? 0}</span></div>${(diagnostic.unitWarnings || []).map(warning => `<div><strong>Catatan Units</strong><span>${escapeHtml(warning)}</span></div>`).join('')}</div>`;
       } catch (diagnosticError) {
         diagnosticHtml = `<p class="diagnostic-error">${escapeHtml(diagnosticError.message)}</p>`;
       }

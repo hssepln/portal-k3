@@ -93,21 +93,27 @@ test('Apps Script bootstraps ROOT and enforces unit roles for records', async ()
   };
   runInNewContext(await readFile(new URL('../gas/Code.gs', import.meta.url), 'utf8'), context);
   context.setupPortal();
+  const units = spreadsheet.getSheetByName('Units');
+  units.getRange(2, 1, 2, 7).setValues([
+    ['UIT-1', 2, 'UIT Contoh', '', '', 'root', '2026-01-01'],
+    ['UPT-1', 3, 'UPT Contoh', 'UIT-1', '', 'root', '2026-01-01']
+  ]);
+  units.getRange(4, 1, 1, 7).setValues([
+    ['UPT-2', 3, 'UPT Lain', 'UIT-1', 'AKTIF', 'root', '2026-01-01']
+  ]);
+  units.getRange(5, 1, 1, 7).setValues([
+    ['UPT-3', 3, '', 'UIT-1', '', 'root', '2026-01-01']
+  ]);
   const diagnostic = JSON.parse(context.diagnosePortal());
   assert.equal(diagnostic.spreadsheetAccessible, true);
   assert.equal(diagnostic.bootstrapPasswordConfigured, true);
   assert.equal(diagnostic.sheets.Users, 'OK');
   assert.equal(diagnostic.rootAccount, 'belum dibuat');
+  assert.equal(diagnostic.activeUnitCount, 3);
+  assert.match(diagnostic.unitWarnings[0], /status kosong, dianggap AKTIF/);
+  assert.ok(diagnostic.unitWarnings.some(warning => /Baris 5 dilewati/.test(warning)));
   assert.equal(logs.length, 1);
 
-  const units = spreadsheet.getSheetByName('Units');
-  units.getRange(2, 1, 2, 7).setValues([
-    ['UIT-1', 'Unit Induk', 'UIT Contoh', '', 'AKTIF', 'root', '2026-01-01'],
-    ['UPT-1', 'Unit Pelaksana', 'UPT Contoh', 'UIT-1', 'AKTIF', 'root', '2026-01-01']
-  ]);
-  units.getRange(4, 1, 1, 7).setValues([
-    ['UPT-2', 'Unit Pelaksana', 'UPT Lain', 'UIT-1', 'AKTIF', 'root', '2026-01-01']
-  ]);
   const login = (username, password) => context.portalApi({
     path: '/auth/login', method: 'POST', body: { username, password }
   });

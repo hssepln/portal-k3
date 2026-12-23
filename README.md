@@ -5,7 +5,7 @@ Portal K3 menggunakan Google Apps Script sebagai backend dan UI, serta Google Sh
 ## Langkah pemasangan
 
 1. Pastikan tab berikut tersedia dan header baris pertama cocok dengan `SHEET_HEADERS` di `gas/Code.gs`: `Users`, `Units`, `Sessions`, `APD`, `BA`, `Pembukuan`, `AuditLog`.
-2. Isi tab **Units** dengan daftar unit aktif. Setiap `unit_id` harus unik; `parent_unit_id` mengacu pada `unit_id` induk dan kosong untuk PLN Pusat. Contoh baris pusat: `PLN-PUSAT | PLN Pusat | PLN Pusat | [kosong] | AKTIF | root | [tanggal]`. ROOT memilih unit dari daftar ini saat membuat pengguna. Tab lain biarkan berisi header saja.
+2. Isi tab **Units** dengan daftar unit aktif. `unit_level` menerima nama tingkatan atau angka `1`–`6` (1=PLN Pusat, 2=Unit Induk, 3=Unit Pelaksana, 4=Unit Layanan, 5=Gardu Induk, 6=Lainnya). Setiap `unit_id` harus unik; `parent_unit_id` mengacu pada `unit_id` induk dan kosong untuk PLN Pusat. Status `AKTIF` atau kosong berarti aktif; status `NONAKTIF` akan dikecualikan. Baris yang belum memiliki ID, tingkatan, dan nama lengkap dilewati. ROOT memilih unit dari daftar ini saat membuat pengguna. Tab lain biarkan berisi header saja.
 3. Dari spreadsheet, buka **Extensions → Apps Script**. Buat/paste file Apps Script `Code.gs` dari `gas/Code.gs`, serta file HTML bernama `App`, `Styles`, dan `Client` dari file sepadan di folder `gas/`.
 4. Di pengaturan project Apps Script, tambahkan Script Property `ROOT_BOOTSTRAP_PASSWORD` dengan nilai awal yang Anda tentukan. Jangan masukkan password ke Sheet atau source code.
 5. Jalankan `setupPortal()` dari editor Apps Script dan setujui izin yang diminta. Fungsi ini memeriksa header dan membuat tab yang belum ada; data yang sudah terisi tidak dihapus.
