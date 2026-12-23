@@ -1,5 +1,4 @@
 const SESSION_KEY = 'portal-k3-access-token';
-const API_URL = window.PORTAL_API_URL || '';
 
 const menuItems = [
   { id: 'dashboard', label: 'Dashboard', icon: '◫' },
@@ -8,26 +7,30 @@ const menuItems = [
   { id: 'pembukuan', label: 'Pembukuan', icon: '▧' },
   { id: 'user', label: 'User', icon: '♙' }
 ];
-const orgLevels = ['PLN Pusat', 'Unit Induk', 'Unit Pelaksana', 'Unit Layanan', 'Gardu Induk', 'Lainnya'];
 const app = document.querySelector('#app');
 let activePage = 'dashboard';
 let currentUser = null;
 let pageMessage = '';
 
 async function api(path, options = {}) {
-  if (!API_URL) throw new Error('Backend belum dikonfigurasi. Admin perlu memasang alamat API Portal K3.');
   const token = sessionStorage.getItem(SESSION_KEY);
-  const headers = new Headers(options.headers || {});
-  headers.set('Content-Type', 'application/json');
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(`${API_URL.replace(/\/$/, '')}/api${path}`, {
-    ...options,
-    headers,
-    mode: 'cors'
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (response.status === 401) {
+  const body = options.body ? JSON.parse(options.body) : {};
+  let result;
+  let status;
+  if (window.google?.script?.run) {
+    const response = await new Promise((resolve, reject) => {
+      window.google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(error => reject(new Error(error.message || 'Permintaan ke server gagal.')))
+        .portalApi({ path, method: options.method || 'GET', body, token });
+    });
+    result = response.data || {};
+    status = response.status;
+  } else {
+    throw new Error('Buka Portal K3 melalui URL deployment Google Apps Script.');
+  }
+  if (status < 200 || status >= 300) {
+    if (status === 401) {
       sessionStorage.removeItem(SESSION_KEY);
       currentUser = null;
     }
@@ -188,14 +191,14 @@ async function renderUsers() {
       <form class="form-card" id="create-user-form">
         <h2>Buat pengguna baru</h2><p>Akun baru hanya dapat dibuat oleh ROOT.</p>
         <label for="new-username">Nama pengguna</label><input id="new-username" name="username" minlength="3" maxlength="40" autocomplete="off" required>
+        <label for="new-full-name">Nama lengkap</label><input id="new-full-name" name="nama_lengkap" maxlength="100">
         <label for="new-password">Kata sandi sementara</label><input id="new-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
-        <label for="org-level">Tingkatan unit</label><select id="org-level" name="org_level" required>${orgLevels.map(level => `<option>${level}</option>`).join('')}</select>
-        <label for="org-unit">Nama unit</label><input id="org-unit" name="org_unit" maxlength="100" placeholder="Contoh: Unit Induk Jawa Timur" required>
+        <label for="org-unit">Unit</label><select id="org-unit" name="unit_id" required>${result.units.length ? result.units.map(unit => `<option value="${escapeHtml(unit.unit_id)}">${escapeHtml(unit.unit_level)} — ${escapeHtml(unit.nama_unit)}</option>`).join('') : '<option value="">Tambahkan unit aktif di tab Units terlebih dahulu</option>'}</select>
         <label for="user-role">Hak akses</label><select id="user-role" name="role"><option value="input_only">User biasa — hanya input</option><option value="admin">Admin unit — CRUD</option></select>
         <button class="button button-primary" type="submit">Buat akun <span>→</span></button>
       </form>
       <section class="form-card users-card"><div class="users-heading"><div><h2>Daftar pengguna</h2><p>${result.users.length} akun terdaftar</p></div></div>
-        <div class="user-table-wrap"><table><thead><tr><th>Username</th><th>Tingkatan / unit</th><th>Akses</th><th>Status</th></tr></thead><tbody>${result.users.map(user => `<tr><td><strong>${escapeHtml(user.username)}</strong>${user.role === 'root' ? '<span class="root-badge">ROOT</span>' : ''}</td><td>${escapeHtml(user.org_level)}<small>${escapeHtml(user.org_unit)}</small></td><td>${user.role === 'root' ? 'Super admin' : user.role === 'admin' ? 'Admin unit' : 'Input-only'}</td><td><span class="enabled-status">Aktif</span></td></tr>`).join('')}</tbody></table></div>
+        <div class="user-table-wrap"><table><thead><tr><th>Username</th><th>Tingkatan / unit</th><th>Akses</th><th>Status</th></tr></thead><tbody>${result.users.map(user => `<tr><td><strong>${escapeHtml(user.username)}</strong>${user.role === 'root' ? '<span class="root-badge">ROOT</span>' : ''}</td><td>${escapeHtml(user.org_level)}<small>${escapeHtml(user.org_unit)}</small></td><td>${user.role === 'root' ? 'Super admin' : user.role === 'admin' ? 'Admin unit' : 'Input-only'}</td><td><span class="${user.status === 'AKTIF' ? 'enabled-status' : 'disabled-status'}">${user.status === 'AKTIF' ? 'Aktif' : 'Nonaktif'}</span></td></tr>`).join('')}</tbody></table></div>
         <div class="role-explainer"><strong>Hak akses unit</strong><p><b>Admin unit</b> dapat menambah, mengubah, dan menghapus data pada unitnya. <b>User biasa</b> hanya dapat menambah data. ROOT mengelola semua unit dan pengguna.</p></div>
       </section>
     </section>

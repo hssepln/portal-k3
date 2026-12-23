@@ -1,28 +1,16 @@
 # Portal K3
 
-Portal K3 berisi frontend statis untuk GitHub Pages dan API autentikasi/otorisasi terpisah di Cloudflare Workers dengan database Cloudflare D1. Backend wajib aktif untuk login dan penyimpanan data.
+Portal K3 menggunakan Google Apps Script sebagai backend dan UI, serta Google Sheets dengan ID `1QV4lukAKnhG4ayIL25BUTfsCPihlilNV6F4TdbvQ6fU` sebagai penyimpanan. Apps Script menyajikan antarmuka melalui HTML Service agar autentikasi dapat memakai `google.script.run` tanpa CORS.
 
-## Akun dan hak akses
+## Langkah pemasangan
 
-- Username `root` dibuat otomatis saat database masih kosong, ketika masuk pertama kali dengan password bootstrap yang dikonfigurasi sebagai Cloudflare Worker secret.
-- Hanya ROOT yang dapat membuat user. Jika belum dibuat oleh ROOT, akun lain tidak dapat masuk.
-- ROOT dapat membuat akun di tingkatan PLN Pusat, Unit Induk, Unit Pelaksana, Unit Layanan, Gardu Induk, atau Lainnya.
-- Setiap akun memiliki nama unit serta akses `admin` atau `input_only`. Admin dapat melakukan CRUD catatan dengan tingkatan dan nama unit yang sama; user biasa hanya dapat menambah catatan. ROOT dapat mengelola semua unit.
-- Password disimpan sebagai hash PBKDF2. API memakai token sesi berumur delapan jam, membatasi percobaan login, dan memeriksa hak akses di server.
+1. Pastikan tab berikut tersedia dan header baris pertama cocok dengan `SHEET_HEADERS` di `gas/Code.gs`: `Users`, `Units`, `Sessions`, `APD`, `BA`, `Pembukuan`, `AuditLog`.
+2. Isi tab **Units** dengan daftar unit aktif. Setiap `unit_id` harus unik; `parent_unit_id` mengacu pada `unit_id` induk dan kosong untuk PLN Pusat. Contoh baris pusat: `PLN-PUSAT | PLN Pusat | PLN Pusat | [kosong] | AKTIF | root | [tanggal]`. ROOT memilih unit dari daftar ini saat membuat pengguna. Tab lain biarkan berisi header saja.
+3. Dari spreadsheet, buka **Extensions → Apps Script**. Buat/paste file Apps Script `Code.gs` dari `gas/Code.gs`, serta file HTML bernama `App`, `Styles`, dan `Client` dari file sepadan di folder `gas/`.
+4. Di pengaturan project Apps Script, tambahkan Script Property `ROOT_BOOTSTRAP_PASSWORD` dengan nilai awal yang Anda tentukan. Jangan masukkan password ke Sheet atau source code.
+5. Jalankan `setupPortal()` dari editor Apps Script dan setujui izin yang diminta. Fungsi ini memeriksa header dan membuat tab yang belum ada; data yang sudah terisi tidak dihapus.
+6. Pilih **Deploy → New deployment → Web app**, jalankan sebagai pemilik script, lalu atur akses sesuai kebijakan akun Google Anda agar pengguna aplikasi dapat membuka web app. Buka URL deployment tersebut—bukan URL GitHub Pages—untuk memakai login.
 
-## Menyiapkan backend
+Saat login pertama dengan `root` dan password bootstrap, akun ROOT dibuat otomatis jika tab `Users` masih kosong. ROOT lalu membuat akun untuk salah satu dari enam tingkatan unit. Admin dapat CRUD catatan pada unitnya; user biasa hanya dapat menambah catatan. Password disimpan sebagai HMAC-SHA256 dengan salt acak dan pepper rahasia di Script Properties; password asli tidak disimpan di spreadsheet. Sesi juga disimpan dalam bentuk hash di tab `Sessions`.
 
-Backend memerlukan akun Cloudflare Workers dan D1. Dari root repository, dengan Node.js dan akses ke akun Cloudflare:
-
-1. Buat database: `npx wrangler@4 d1 create portal-k3-db`.
-2. Salin UUID database dari output perintah ke nilai `database_id` di `wrangler.toml`.
-3. Terapkan skema: `npx wrangler@4 d1 execute portal-k3-db --remote --file=worker/schema.sql`.
-4. Atur secret bootstrap tanpa menaruh password di kode atau repository: `npx wrangler@4 secret put ROOT_BOOTSTRAP_PASSWORD`. Masukkan password ROOT awal secara privat saat diminta.
-5. Deploy API: `npx wrangler@4 deploy`. Catat URL Worker yang dicetak.
-6. Isi `api-config.js` dengan URL Worker tersebut, contoh: `window.PORTAL_API_URL = 'https://portal-k3-api.<subdomain>.workers.dev';`, lalu commit dan push agar GitHub Pages memakai backend.
-
-`APP_ORIGIN` di `wrangler.toml` harus sama persis dengan origin frontend (saat ini `https://hssepln.github.io`). Ubah nilainya jika frontend dihosting pada origin lain, lalu deploy ulang Worker.
-
-Setelah backend siap, login pertama dengan username `root` dan password bootstrap (sesuai password awal yang telah ditentukan) akan membuat akun ROOT. Masukkan password bootstrap hanya pada secret Cloudflare, jangan ditambahkan ke file kode. ROOT lalu membuat akun unit dari menu **User**. Akun user baru memerlukan password sementara minimal 8 karakter; user dapat memperbaruinya menjadi minimal 12 karakter melalui menu yang sama.
-
-Situs frontend: https://hssepln.github.io/portal-k3/
+UI Apps Script dihasilkan dari frontend utama. Jika `app.js` atau `style.css` berubah, jalankan `node scripts/build-gas-app.mjs` lalu salin ulang file HTML GAS. GitHub Pages saat ini hanya menyajikan frontend statis; login hanya berfungsi pada URL Web App Apps Script.
