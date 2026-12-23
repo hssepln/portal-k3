@@ -173,6 +173,10 @@ button { cursor: pointer; }
 .record-actions button { padding: 0; border: 0; color: #398168; background: none; font-size: 9px; font-weight: 700; }
 .record-actions button:last-child { color: #a55050; }
 .empty-state { padding: 35px 10px; color: #91a098; font-size: 11px; text-align: center; }
+.diagnostic-list { display: grid; width: min(100%, 520px); gap: 5px; margin: 18px 0; text-align: left; }
+.diagnostic-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 5px; background: #f6faf7; font-size: 9px; }
+.diagnostic-list strong { color: #496352; }
+.diagnostic-list span, .diagnostic-error { color: #788784; }
 .sidebar-backdrop { display: none; }
 
 @media (max-width: 1050px) {
